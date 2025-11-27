@@ -1,33 +1,49 @@
 package client;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.Socket;
 import java.util.Scanner;
 
 public class ChatApp {
-    public static void main(String[] args) throws IOException {
-        Scanner scanner = new Scanner(System.in);
-        System.out.println("USERNAME : ");
-        String username = scanner.nextLine();
-        User test = new User(username);
+
+    public static void main(String[] args) {
+        try (Scanner scanner = new Scanner(System.in)) {
+            System.out.print("USERNAME: ");
+            String username = scanner.nextLine().trim();
+
+            User user = new User(username);
+
+            printHelp();
 
 
-        new Thread(() -> {
-            try {
-                String message = scanner.nextLine();
-                if (message.equals("bye")) {
-                    test.close();
-                } else {
-                    test.sendMessage(message);
+            while (true) {
+                String input = scanner.nextLine();
+
+                if (input.equalsIgnoreCase("help")) {
+                    printHelp();
+
+                } else if (input.equalsIgnoreCase("bye")
+                        || input.equalsIgnoreCase("logout")
+                        || input.equalsIgnoreCase("quit")) {
+                    user.logout();
+                    break;
+
+                } else if (!input.isBlank()) {
+
+                    user.sendMessage(input);
                 }
-
-            } catch (IOException e) {
-                throw new RuntimeException(e);
             }
-        }).start();
 
+            user.close();
+            System.out.println("Disconnected. Bye!");
+        } catch (IOException e) {
+            System.err.println("Could not start chat client: " + e.getMessage());
+        }
+    }
 
+    private static void printHelp() {
+        System.out.println("Available commands:");
+        System.out.println("  <text>   : send a broadcast message");
+        System.out.println("  help     : show this help");
+        System.out.println("  bye      : logout and exit");
     }
 }

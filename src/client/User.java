@@ -3,78 +3,122 @@ package client;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.net.Socket;
 
 public class User {
-    private Socket socket = new Socket("chat.saxion.online", 1337);
-    private InputStream is = socket.getInputStream();
-    private BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(is));
-    private PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
 
-
+    private final Socket socket;
+    private final BufferedReader reader;
+    private final PrintWriter writer;
 
     public User(String username) throws IOException {
-        beginningHi();
-        logOn(username);
-        listen();
 
+        this.socket = new Socket("127.0.0.1", 1337);
+
+        InputStream is = socket.getInputStream();
+        OutputStream os = socket.getOutputStream();
+
+        this.reader = new BufferedReader(new InputStreamReader(is));
+        this.writer = new PrintWriter(os, true);
+
+
+        readWelcome();
+
+
+        logOn(username);
+
+
+        startListener();
     }
 
-    public void sendMessage(String message) throws IOException {
-        writer.println("BROADCAST_REQ {\"message\":\"" + message + "\"}");
+    private void readWelcome() throws IOException {
+        String line = reader.readLine();
+        if (line != null) {
+            System.out.println("Server: " + line);
+        }
+    }
+
+    private void logOn(String username) {
+        sendRaw("LOGON {\"username\":\"" + username + "\"}");
+    }
+
+    public void logout() {
+
+        sendRaw("LOGOFF");
+    }
+
+    public void sendMessage(String message) {
+        sendRaw("BROADCAST_REQ {\"message\":\"" + escape(message) + "\"}");
+    }
+
+    private void sendRaw(String line) {
+        writer.println(line);
         writer.flush();
     }
 
-    public void listen() throws IOException {
-        Thread t = new Thread(() -> {
-            String line;
-            while (true) {
-                try {
-                    if ((line = reader.readLine()) == null) break;
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
+    private void startListener() {
+        Thread listenerThread = new Thread(() -> {
+            try {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    handleServerLine(line);
                 }
-                if (line.startsWith("PING")) {
-                    writer.println("PONG");
-                    writer.flush();
-                } else if (line.startsWith("BROADCAST ")) {
-                    String json = line.substring("BROADCAST ".length());
-                    String user = find(json, "username");
-                    String message = find(json, "message");
-                    System.out.println(user + ": " + message);
-                }
+            } catch (IOException e) {
+                System.out.println("Connection closed: " + e.getMessage());
             }
-
         });
-        t.start();
+
+        listenerThread.setDaemon(true);
+        listenerThread.start();
     }
-    private String find(String text, String keyword){
+
+    private void handleServerLine(String line) {
+        if (line.startsWith("PING")) {
+
+            sendRaw("PONG");
+
+        } else if (line.startsWith("BROADCAST ")) {
+            String json = line.substring("BROADCAST ".length());
+            String user = find(json, "username");
+            String message = find(json, "message");
+            System.out.println(user + ": " + message);
+
+        } else if (line.startsWith("ERROR ")) {
+            String json = line.substring("ERROR ".length());
+            String errorMessage = find(json, "message");
+            System.out.println("ERROR from server: " + errorMessage);
+
+        } else {
+
+            System.out.println("Server: " + line);
+        }
+    }
+
+    private String find(String text, String keyword) {
         String lookUp = "\"" + keyword + "\":\"";
         int beginning = text.indexOf(lookUp);
-        if(beginning == -1) return "";
+        if (beginning == -1) {
+            return "";
+        }
         beginning += lookUp.length();
         int end = text.indexOf("\"", beginning);
-        if(end == -1) return"";
-        return text.substring(beginning,end);
-
+        if (end == -1) {
+            return "";
+        }
+        return text.substring(beginning, end);
     }
 
 
+    private String escape(String message) {
+        return message
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"");
+    }
 
     public void close() throws IOException {
         socket.close();
     }
-
-    public void beginningHi() throws IOException {
-        String line = reader.readLine();
-        System.out.println("Server says: " + line + "");
-        System.out.println("You are connected to the server.");
-
-    }
-    public void logOn(String username){
-        writer.println("LOGON {\"username\":\"" + username + "\"}");
-        writer.flush();
-    }
-
 }
