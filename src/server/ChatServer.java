@@ -15,12 +15,12 @@ public class ChatServer {
     }
 
     public void start(int port) {
-        System.out.println("ChatServer listening on port " + port + "...");
+        System.out.println("Server listening on port " + port + "...");
 
         try (ServerSocket serverSocket = new ServerSocket(port)) {
             while (true) {
-                Socket clientSocket = serverSocket.accept();
-                ClientHandler handler = new ClientHandler(clientSocket, this);
+                Socket socket = serverSocket.accept();
+                ClientHandler handler = new ClientHandler(socket, this);
                 handler.start();
             }
         } catch (IOException e) {
@@ -28,31 +28,51 @@ public class ChatServer {
         }
     }
 
-
-    public synchronized boolean registerUser(String username, ClientHandler handler) {
-        if (clients.containsKey(username)) return false;
+    public  boolean registerUser(String username, ClientHandler handler) {
+        if (clients.containsKey(username)) {
+            return false;
+        }
         clients.put(username, handler);
-        broadcast("SYSTEM", username + " has joined.");
+
+        String msg = "JOINED {\"username\":\"" + escape(username) + "\"}";
+        broadcastToOthers(msg, handler);
         return true;
     }
 
-
-    public synchronized void removeUser(String username) {
-        if (username != null) {
-            clients.remove(username);
-            broadcast("SYSTEM", username + " has left.");
+    public  void removeUser(String username, ClientHandler handler) {
+        if (username == null) {
+            return;
+        }
+        boolean removed = clients.remove(username, handler);
+        if (removed) {
+            String msg = "LEFT {\"username\":\"" + escape(username) + "\"}";
+            broadcastToOthers(msg, handler);
         }
     }
 
+    public void broadcastChat(String fromUser, String message, ClientHandler sender) {
+        String out = "BROADCAST {\"username\":\"" + escape(fromUser) +
+                "\",\"message\":\"" + escape(message) + "\"}";
+        broadcastToOthers(out, sender);
+    }
 
-    public void broadcast(String user, String message) {
-        String msg = "BROADCAST {\"username\":\"" + user + "\",\"message\":\"" + escape(message) + "\"}";
-        for (ClientHandler ch : clients.values()) {
-            ch.send(msg);
+    private void broadcastToOthers(String message, ClientHandler except) {
+        for (ClientHandler handler : clients.values()) {
+            if (handler != except) {
+                handler.send(message);
+            }
         }
     }
+    public String getUserList() {
+        return String.join(",", clients.keySet());
+    }
+    public ClientHandler getClient(String username) {
+        return clients.get(username);
+    }
+
 
     private String escape(String s) {
-        return s.replace("\"", "\\\"");
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

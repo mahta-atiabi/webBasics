@@ -10,89 +10,212 @@ public class ClientHandler {
     private final BufferedReader reader;
     private final PrintWriter writer;
 
+
     private String username;
-    private boolean running = true;
+    private volatile boolean running = true;
+
+     private volatile boolean expectingPong = false;
+    private volatile boolean loggedIn = false;
 
     public ClientHandler(Socket socket, ChatServer server) throws IOException {
         this.socket = socket;
         this.server = server;
-
-        reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        writer = new PrintWriter(socket.getOutputStream(), true);
+        this.reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+        this.writer = new PrintWriter(socket.getOutputStream(), true);
     }
 
     public void start() {
+        send("HI {\"version\":\"1.7.0\"}");
 
-        send("WELCOME {\"version\":\"JavaServer-1.0\"}");
+        Thread listenThread = new Thread(this::listenLoop);
+        listenThread.start();
 
 
-        new Thread(this::listen).start();
 
-        new Thread(this::pingLoop).start();
+        Thread pingThread = new Thread(this::pingLoop);
+        pingThread.start();
     }
 
-    private void listen() {
+    private void listenLoop() {
         try {
             String line;
-            while ((line = reader.readLine()) != null && running) {
-                handle(line);
+            while (running && (line = reader.readLine()) != null) {
+                handleLine(line);
             }
-        } catch (IOException ignored) {}
-        finally {
+
+        } catch (IOException e) {
+        } finally {
             disconnect();
         }
     }
 
-    private void handle(String line) {
+    private void handleLine(String line) {
+        String command;
+        String body = null;
 
-        if (line.startsWith("PONG")) {
-            return;
+        int spaceIndex = line.indexOf(' ');
+        if (spaceIndex == -1) {
+            command = line.trim();
+
+        } else {
+            command = line.substring(0, spaceIndex).trim();
+            body = line.substring(spaceIndex + 1).trim();
         }
 
-        if (line.startsWith("LOGON ")) {
-            handleLogon(line.substring("LOGON ".length()));
-            return;
-        }
+        switch (command) {
+            case "LOGON":
+                handleLogon(body);
+                break;
+            case "BROADCAST_REQ":
+                handleBroadcastReq(body);
+                break;
+            case "USERS_REQ":
+                handleUsersReq();
+                break;
+            case "PRIVATE_REQ":
+                handlePrivateReq(body);
+            case "PONG":
+                handlePong();
+                break;
+            case "BYE":
+                handleBye();
+                break;
+            default:
 
-        if (line.startsWith("BROADCAST_REQ ")) {
-            String json = line.substring("BROADCAST_REQ ".length());
-            String msg = find(json, "message");
-            server.broadcast(username, msg);
-            return;
+                send("UNKNOWN_COMMAND");
         }
-
-        if (line.equals("LOGOFF")) {
-            disconnect();
-            return;
-        }
-
-        send("ERROR {\"message\":\"Unknown command\"}");
     }
 
-    private void handleLogon(String json) {
-        String name = find(json, "username");
-        if (name == null || name.isBlank()) {
-            send("ERROR {\"message\":\"Invalid username\"}");
+    private void handlePrivateReq(String body) {
+        if (!loggedIn || username == null) {
+            send("PRIVATE_RESP {\"status\":\"ERROR\",\"code\":6100}");
             return;
         }
 
-        boolean ok = server.registerUser(name, this);
-        if (!ok) {
-            send("ERROR {\"message\":\"Username already in use\"}");
+        String toUser;
+        String message;
+
+
+    }
+
+    private void handleLogon(String body) {
+        if (loggedIn) {
+            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5002}");
             return;
         }
 
-        this.username = name;
-        send("LOGON_OK {\"username\":\"" + name + "\"}");
+        if (body == null || body.trim().isEmpty()) {
+            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5001}");
+            return;
+        }
+
+        String uname;
+        try {
+            uname = extractField(body, "username");
+        } catch (IllegalArgumentException e) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        if (uname == null || !uname.matches("[A-Za-z0-9_]{3,14}")) {
+            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5001}");
+            return;
+        }
+
+        boolean registered = server.registerUser(uname, this);
+        if (!registered) {
+            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5000}");
+            return;
+        }
+
+        this.username = uname;
+        this.loggedIn = true;
+        send("LOGON_RESP {\"status\":\"OK\"}");
+    }
+
+
+    private void handleBroadcastReq(String body) {
+        if (!loggedIn) {
+            send("BROADCAST_RESP {\"status\":\"ERROR\",\"code\":6000}");
+            return;
+        }
+
+        if (body == null || body.trim().isEmpty()) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        String msg;
+        try {
+            msg = extractField(body, "message");
+        } catch (IllegalArgumentException e) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        server.broadcastChat(username, msg, this);
+        send("BROADCAST_RESP {\"status\":\"OK\"}");
+    }
+
+    private void handleUsersReq() {
+
+        String users = server.getUserList();
+        send("USERS {\"users\":\"" + escape(users) + "\"}");
+    }
+    private String escape(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+
+
+    private void handlePong() {
+        if (!expectingPong) {
+            send("PONG_ERROR {\"code\":8000}");
+        } else {
+            expectingPong = false;
+        }
+    }
+
+    private void handleBye() {
+        send("BYE_RESP {\"status\":\"OK\"}");
+        disconnect();
     }
 
     private void pingLoop() {
         try {
-            while (running) {
-                send("PING");
-                Thread.sleep(8000);
+            while (running && !loggedIn) {
+                Thread.sleep(50);
             }
-        } catch (InterruptedException ignored) {}
+
+            while (running) {
+                if (!loggedIn) {
+                    break;
+                }
+
+                Thread.sleep(10_000);
+
+                if (!running || !loggedIn) {
+                    break;
+                }
+
+                expectingPong = true;
+                send("PING");
+
+                long start = System.currentTimeMillis();
+                while (running && loggedIn && expectingPong &&
+                        System.currentTimeMillis() - start < 3000) {
+                    Thread.sleep(50);
+                }
+
+                if (running && loggedIn && expectingPong) {
+                    send("HANGUP {\"reason\":7000}");
+                    disconnect();
+                    break;
+                }
+            }
+        } catch (InterruptedException ignored) {
+        }
     }
 
     public void send(String line) {
@@ -101,21 +224,54 @@ public class ClientHandler {
     }
 
     private void disconnect() {
+        if (!running) {
+            return;
+        }
         running = false;
+        loggedIn = false;
+        expectingPong = false;
 
-        try { socket.close(); } catch (IOException ignored) {}
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+        }
 
-        if (username != null)
-            server.removeUser(username);
+        if (username != null) {
+            server.removeUser(username, this);
+        }
     }
 
-    private String find(String json, String key) {
+
+
+    private String extractField(String json, String key) {
+        if (json == null) {
+            throw new IllegalArgumentException("No JSON body");
+        }
+
+        json = json.trim();
+        if (!json.startsWith("{") || !json.endsWith("}")) {
+            throw new IllegalArgumentException("invalid JSON");
+        }
+
+        String inner = json.substring(1, json.length() - 1).trim();
+
+        if (!inner.contains(":")) {
+            throw new IllegalArgumentException("Invalid JSON");
+        }
+
         String lookup = "\"" + key + "\":\"";
-        int i = json.indexOf(lookup);
-        if (i == -1) return null;
-        int start = i + lookup.length();
+        int index = json.indexOf(lookup);
+        if (index == -1) {
+            return null;
+        }
+
+        int start = index + lookup.length();
         int end = json.indexOf("\"", start);
-        if (end == -1) return null;
+        if (end == -1) {
+            throw new IllegalArgumentException("invalid JSON");
+        }
+
         return json.substring(start, end);
     }
+
 }

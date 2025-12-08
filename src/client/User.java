@@ -86,16 +86,26 @@ public class User {
             String message = find(json, "message");
             System.out.println(user + ": " + message);
 
+        } else if (line.startsWith("USERS ")) {
+            String json = line.substring("USERS ".length());
+            String users = find(json, "users");
+
+            if (users == null || users.isBlank()) {
+                System.out.println("Connected users: (none)");
+            } else {
+                System.out.println("Connected users: " + users);
+            }
+
         } else if (line.startsWith("ERROR ")) {
             String json = line.substring("ERROR ".length());
             String errorMessage = find(json, "message");
             System.out.println("ERROR from server: " + errorMessage);
 
         } else {
-
             System.out.println("Server: " + line);
         }
     }
+
 
     private String find(String text, String keyword) {
         String lookUp = "\"" + keyword + "\":\"";
@@ -117,6 +127,10 @@ public class User {
                 .replace("\\", "\\\\")
                 .replace("\"", "\\\"");
     }
+    public void requestUserList() {
+        sendRaw("USERS_REQ");
+    }
+
 
     public void close() throws IOException {
         socket.close();

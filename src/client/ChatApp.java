@@ -16,22 +16,25 @@ public class ChatApp {
 
 
             while (true) {
-                String input = scanner.nextLine();
+                String input = scanner.nextLine().trim();
 
-                if (input.equalsIgnoreCase("help")) {
+                if (input.equalsIgnoreCase("/help")) {
                     printHelp();
 
-                } else if (input.equalsIgnoreCase("bye")
-                        || input.equalsIgnoreCase("logout")
-                        || input.equalsIgnoreCase("quit")) {
+                } else if (input.equalsIgnoreCase("/list")) {
+                    user.requestUserList();
+
+                } else if (input.equalsIgnoreCase("/bye")
+                        || input.equalsIgnoreCase("/logout")
+                        || input.equalsIgnoreCase("/quit")) {
                     user.logout();
                     break;
 
                 } else if (!input.isBlank()) {
-
                     user.sendMessage(input);
                 }
             }
+
 
             user.close();
             System.out.println("Disconnected. Bye!");
@@ -42,8 +45,9 @@ public class ChatApp {
 
     private static void printHelp() {
         System.out.println("Available commands:");
-        System.out.println("  <text>   : send a broadcast message");
-        System.out.println("  help     : show this help");
-        System.out.println("  bye      : logout and exit");
+        System.out.println("  /list     : show all connected users");
+        System.out.println("  /help     : show this help");
+        System.out.println("  /bye      : logout and exit");
     }
+
 }
