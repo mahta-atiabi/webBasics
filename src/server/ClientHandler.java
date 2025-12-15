@@ -92,11 +92,42 @@ public class ClientHandler {
             return;
         }
 
+        if (body == null || body.trim().isEmpty()) {
+            send("PARSE_ERROR");
+            return;
+        }
+
         String toUser;
         String message;
 
+        try {
+            toUser = extractField(body, "to");
+            message = extractField(body, "message");
+        } catch (IllegalArgumentException e) {
+            send("PARSE_ERROR");
+            return;
+        }
 
+        if (toUser == null || toUser.isBlank() || message == null) {
+            send("PRIVATE_RESP {\"status\":\"ERROR\",\"code\":6101}");
+            return;
+        }
+
+        ClientHandler receiver = server.getClient(toUser);
+        if (receiver == null) {
+            // user does not exist
+            send("PRIVATE_RESP {\"status\":\"ERROR\",\"code\":6102}");
+            return;
+        }
+
+        receiver.send(
+                "PRIVATE {\"from\":\"" + escape(username) +
+                        "\",\"message\":\"" + escape(message) + "\"}"
+        );
+
+        send("PRIVATE_RESP {\"status\":\"OK\"}");
     }
+
 
     private void handleLogon(String body) {
         if (loggedIn) {
@@ -170,12 +201,17 @@ public class ClientHandler {
 
 
     private void handlePong() {
-        if (!expectingPong) {
-            send("PONG_ERROR {\"code\":8000}");
-        } else {
+        if (expectingPong) {
             expectingPong = false;
+            return;
+        }
+
+
+        if (!loggedIn) {
+            send("PONG_ERROR {\"code\":8000}");
         }
     }
+
 
     private void handleBye() {
         send("BYE_RESP {\"status\":\"OK\"}");

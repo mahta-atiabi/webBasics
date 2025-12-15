@@ -54,6 +54,12 @@ public class User {
         sendRaw("BROADCAST_REQ {\"message\":\"" + escape(message) + "\"}");
     }
 
+    public void sendPrivate(String to, String message) {
+        sendRaw("PRIVATE_REQ {\"to\":\"" + escape(to) +
+                "\",\"message\":\"" + escape(message) + "\"}");
+    }
+
+
     private void sendRaw(String line) {
         writer.println(line);
         writer.flush();
@@ -86,10 +92,25 @@ public class User {
             String message = find(json, "message");
             System.out.println(user + ": " + message);
 
+        } else if (line.startsWith("PRIVATE ")) {
+            String json = line.substring("PRIVATE ".length());
+            String from = find(json, "from");
+            String message = find(json, "message");
+            System.out.println("[PM] " + from + ": " + message);
+
+        } else if (line.startsWith("PRIVATE_RESP ")) {
+            String json = line.substring("PRIVATE_RESP ".length());
+            String status = find(json, "status");
+            if ("OK".equals(status)) {
+                System.out.println("[PM] delivered.");
+            } else {
+                String code = find(json, "code");
+                System.out.println("[PM] failed, error code: " + code);
+            }
+
         } else if (line.startsWith("USERS ")) {
             String json = line.substring("USERS ".length());
             String users = find(json, "users");
-
             if (users == null || users.isBlank()) {
                 System.out.println("Connected users: (none)");
             } else {
@@ -105,6 +126,7 @@ public class User {
             System.out.println("Server: " + line);
         }
     }
+
 
 
     private String find(String text, String keyword) {
