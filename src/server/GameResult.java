@@ -1,4 +1,6 @@
 package server;
+import protocol.Json;
+
 
 public class GameResult {
     public enum Type { INFO, ROUND, OVER, SAME, NOT_IN_GAME }

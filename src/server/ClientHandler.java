@@ -1,5 +1,8 @@
 package server;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import protocol.Json;
+
 import java.io.*;
 import java.net.Socket;
 
@@ -10,11 +13,10 @@ public class ClientHandler {
     private final BufferedReader reader;
     private final PrintWriter writer;
 
-
     private String username;
     private volatile boolean running = true;
 
-     private volatile boolean expectingPong = false;
+    private volatile boolean expectingPong = false;
     private volatile boolean loggedIn = false;
 
     public ClientHandler(Socket socket, ChatServer server) throws IOException {
@@ -25,12 +27,10 @@ public class ClientHandler {
     }
 
     public void start() {
-        send("HI {\"version\":\"1.7.0\"}");
+        sendMessage("HI", new Hi("1.7.0"));
 
         Thread listenThread = new Thread(this::listenLoop);
         listenThread.start();
-
-
 
         Thread pingThread = new Thread(this::pingLoop);
         pingThread.start();
@@ -42,8 +42,7 @@ public class ClientHandler {
             while (running && (line = reader.readLine()) != null) {
                 handleLine(line);
             }
-
-        } catch (IOException e) {
+        } catch (IOException ignored) {
         } finally {
             disconnect();
         }
@@ -51,175 +50,254 @@ public class ClientHandler {
 
     private void handleLine(String line) {
         String command;
-        String body = null;
+        String body;
 
         int spaceIndex = line.indexOf(' ');
         if (spaceIndex == -1) {
             command = line.trim();
-
+            body = null;
         } else {
             command = line.substring(0, spaceIndex).trim();
             body = line.substring(spaceIndex + 1).trim();
         }
 
         switch (command) {
-            case "LOGON":
-                handleLogon(body);
-                break;
-            case "BROADCAST_REQ":
-                handleBroadcastReq(body);
-                break;
-            case "USERS_REQ":
-                handleUsersReq();
-                break;
-            case "PRIVATE_REQ":
-                handlePrivateReq(body);
-            case "PONG":
-                handlePong();
-                break;
-            case "BYE":
-                handleBye();
-                break;
-            default:
-
-                send("UNKNOWN_COMMAND");
+            case "LOGON" -> handleLogon(body);
+            case "BROADCAST_REQ" -> handleBroadcastReq(body);
+            case "USERS_REQ" -> handleUsersReq();
+            case "PRIVATE_REQ" -> handlePrivateReq(body);
+            case "GAME_START_REQ" -> handleGameStart(body);
+            case "GAME_GUESS_REQ" -> handleGameGuess(body);
+            case "PONG" -> handlePong();
+            case "BYE" -> handleBye();
+            default -> send("UNKNOWN_COMMAND");
         }
-    }
-
-    private void handlePrivateReq(String body) {
-        if (!loggedIn || username == null) {
-            send("PRIVATE_RESP {\"status\":\"ERROR\",\"code\":6100}");
-            return;
-        }
-
-        if (body == null || body.trim().isEmpty()) {
-            send("PARSE_ERROR");
-            return;
-        }
-
-        String toUser;
-        String message;
-
-        try {
-            toUser = extractField(body, "to");
-            message = extractField(body, "message");
-        } catch (IllegalArgumentException e) {
-            send("PARSE_ERROR");
-            return;
-        }
-
-        if (toUser == null || toUser.isBlank() || message == null) {
-            send("PRIVATE_RESP {\"status\":\"ERROR\",\"code\":6101}");
-            return;
-        }
-
-        ClientHandler receiver = server.getClient(toUser);
-        if (receiver == null) {
-            // user does not exist
-            send("PRIVATE_RESP {\"status\":\"ERROR\",\"code\":6102}");
-            return;
-        }
-
-        receiver.send(
-                "PRIVATE {\"from\":\"" + escape(username) +
-                        "\",\"message\":\"" + escape(message) + "\"}"
-        );
-
-        send("PRIVATE_RESP {\"status\":\"OK\"}");
     }
 
 
     private void handleLogon(String body) {
         if (loggedIn) {
-            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5002}");
+            sendMessage("LOGON_RESP", LogonResp.error(5002));
             return;
         }
 
-        if (body == null || body.trim().isEmpty()) {
-            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5001}");
+        if (body == null || body.isBlank()) {
+            sendMessage("LOGON_RESP", LogonResp.error(5001));
             return;
         }
 
-        String uname;
+        final Logon logon;
         try {
-            uname = extractField(body, "username");
-        } catch (IllegalArgumentException e) {
+            logon = Json.MAPPER.readValue(body, Logon.class);
+        } catch (JsonProcessingException e) {
             send("PARSE_ERROR");
             return;
         }
 
+        String uname = logon.username();
         if (uname == null || !uname.matches("[A-Za-z0-9_]{3,14}")) {
-            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5001}");
+            sendMessage("LOGON_RESP", LogonResp.error(5001));
             return;
         }
 
         boolean registered = server.registerUser(uname, this);
         if (!registered) {
-            send("LOGON_RESP {\"status\":\"ERROR\",\"code\":5000}");
+            sendMessage("LOGON_RESP", LogonResp.error(5000));
             return;
         }
 
         this.username = uname;
         this.loggedIn = true;
-        send("LOGON_RESP {\"status\":\"OK\"}");
+
+        sendMessage("LOGON_RESP", LogonResp.ok());
     }
 
 
     private void handleBroadcastReq(String body) {
         if (!loggedIn) {
-            send("BROADCAST_RESP {\"status\":\"ERROR\",\"code\":6000}");
+            sendMessage("BROADCAST_RESP", BroadcastResp.error(6000));
             return;
         }
 
-        if (body == null || body.trim().isEmpty()) {
+        if (body == null || body.isBlank()) {
             send("PARSE_ERROR");
             return;
         }
 
-        String msg;
+        final BroadcastReq req;
         try {
-            msg = extractField(body, "message");
-        } catch (IllegalArgumentException e) {
+            req = Json.MAPPER.readValue(body, BroadcastReq.class);
+        } catch (JsonProcessingException e) {
             send("PARSE_ERROR");
             return;
         }
 
-        server.broadcastChat(username, msg, this);
-        send("BROADCAST_RESP {\"status\":\"OK\"}");
+        if (req.message() == null) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        server.broadcastChat(username, req.message(), this);
+        sendMessage("BROADCAST_RESP", BroadcastResp.ok());
     }
+
 
     private void handleUsersReq() {
-
         String users = server.getUserList();
-        send("USERS {\"users\":\"" + escape(users) + "\"}");
-    }
-    private String escape(String s) {
-        if (s == null) return "";
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        sendMessage("USERS", new Users(users));
     }
 
+
+    private void handlePrivateReq(String body) {
+        if (!loggedIn || username == null) {
+            sendMessage("PRIVATE_RESP", PrivateResp.error(6100));
+            return;
+        }
+
+        if (body == null || body.isBlank()) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        final PrivateReq req;
+        try {
+            req = Json.MAPPER.readValue(body, PrivateReq.class);
+        } catch (JsonProcessingException e) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        if (req.to() == null || req.to().isBlank() || req.message() == null) {
+            sendMessage("PRIVATE_RESP", PrivateResp.error(6101));
+            return;
+        }
+
+        ClientHandler receiver = server.getClient(req.to());
+        if (receiver == null) {
+            sendMessage("PRIVATE_RESP", PrivateResp.error(6102));
+            return;
+        }
+
+        receiver.sendMessage("PRIVATE", new PrivateMsg(username, req.message()));
+        sendMessage("PRIVATE_RESP", PrivateResp.ok());
+    }
+
+
+    private void handleGameStart(String body) {
+        if (!loggedIn) {
+            sendMessage("GAME_START_RESP", GameStartResp.error(6200, "Not logged in"));
+            return;
+        }
+
+        if (body == null || body.isBlank()) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        final GameStartReq req;
+        try {
+            req = Json.MAPPER.readValue(body, GameStartReq.class);
+        } catch (JsonProcessingException e) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        String opponentName = req.opponent();
+        if (opponentName == null || opponentName.isBlank()) {
+            sendMessage("GAME_START_RESP", GameStartResp.error(6201, "Invalid opponent"));
+            return;
+        }
+
+        if (opponentName.equals(username)) {
+            sendMessage("GAME_START_RESP", GameStartResp.error(6202, "You cannot play against yourself"));
+            return;
+        }
+
+        ClientHandler opponentHandler = server.getClient(opponentName);
+        if (opponentHandler == null) {
+            sendMessage("GAME_START_RESP", GameStartResp.error(6201, "User does not exist"));
+            return;
+        }
+
+        GameManager.StartResult start = server.gameManager().startGame(username, opponentName);
+        if (!start.ok) {
+            String msg = "Another game already running between " + start.userA + " and " + start.userB;
+            sendMessage("GAME_START_RESP", GameStartResp.error(6203, msg));
+            return;
+        }
+
+        sendMessage("GAME_START_RESP", GameStartResp.ok());
+        sendMessage("GAME_STARTED", new GameStarted(opponentName));
+        opponentHandler.sendMessage("GAME_STARTED", new GameStarted(username));
+    }
+
+
+    private void handleGameGuess(String body) {
+        if (!loggedIn) {
+            sendMessage("GAME_GUESS_RESP", GameGuessResp.error(6210, "Not logged in"));
+            return;
+        }
+
+        if (body == null || body.isBlank()) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        final GameGuessReq req;
+        try {
+            req = Json.MAPPER.readValue(body, GameGuessReq.class);
+        } catch (JsonProcessingException e) {
+            send("PARSE_ERROR");
+            return;
+        }
+
+        String choice = req.choice();
+        if (choice == null) {
+            sendMessage("GAME_GUESS_RESP", GameGuessResp.error(6211, "Missing choice"));
+            return;
+        }
+
+        choice = choice.toUpperCase();
+
+        GameManager.RunningGame running = server.gameManager().currentGame();
+
+        GameManager.GameResult result = server.gameManager().submitGuess(username, choice);
+
+        if ("ERROR".equals(result.type)) {
+            sendMessage("GAME_GUESS_RESP", GameGuessResp.error(result.code, result.message));
+        } else {
+            sendMessage("GAME_GUESS_RESP", GameGuessResp.ok());
+        }
+
+        if (running != null) {
+            sendMessage("GAME_UPDATE", result);
+
+            String opponentName = username.equals(running.userA) ? running.userB : running.userA;
+            ClientHandler opponentHandler = server.getClient(opponentName);
+            if (opponentHandler != null) {
+                opponentHandler.sendMessage("GAME_UPDATE", result);
+            }
+        }
+    }
 
 
     private void handlePong() {
-        if (expectingPong) {
-            expectingPong = false;
+        if (!expectingPong) {
+            sendMessage("PONG_ERROR", new PongError(8000));
             return;
         }
-
-
-        if (!loggedIn) {
-            send("PONG_ERROR {\"code\":8000}");
-        }
+        expectingPong = false;
     }
 
-
     private void handleBye() {
-        send("BYE_RESP {\"status\":\"OK\"}");
+        sendMessage("BYE_RESP", ByeResp.ok());
         disconnect();
     }
 
+
     private void pingLoop() {
         try {
+            // Wait until logged in; first ping 10 seconds AFTER login (spec)
             while (running && !loggedIn) {
                 Thread.sleep(50);
             }
@@ -245,7 +323,7 @@ public class ClientHandler {
                 }
 
                 if (running && loggedIn && expectingPong) {
-                    send("HANGUP {\"reason\":7000}");
+                    sendMessage("HANGUP", new Hangup(7000));
                     disconnect();
                     break;
                 }
@@ -254,9 +332,18 @@ public class ClientHandler {
         }
     }
 
+
     public void send(String line) {
         writer.println(line);
         writer.flush();
+    }
+
+    private void sendMessage(String header, Object body) {
+        try {
+            send(header + " " + Json.MAPPER.writeValueAsString(body));
+        } catch (Exception e) {
+            send("PARSE_ERROR");
+        }
     }
 
     private void disconnect() {
@@ -278,36 +365,54 @@ public class ClientHandler {
     }
 
 
+    private record Hi(String version) {}
 
-    private String extractField(String json, String key) {
-        if (json == null) {
-            throw new IllegalArgumentException("No JSON body");
-        }
+    private record Logon(String username) {}
 
-        json = json.trim();
-        if (!json.startsWith("{") || !json.endsWith("}")) {
-            throw new IllegalArgumentException("invalid JSON");
-        }
-
-        String inner = json.substring(1, json.length() - 1).trim();
-
-        if (!inner.contains(":")) {
-            throw new IllegalArgumentException("Invalid JSON");
-        }
-
-        String lookup = "\"" + key + "\":\"";
-        int index = json.indexOf(lookup);
-        if (index == -1) {
-            return null;
-        }
-
-        int start = index + lookup.length();
-        int end = json.indexOf("\"", start);
-        if (end == -1) {
-            throw new IllegalArgumentException("invalid JSON");
-        }
-
-        return json.substring(start, end);
+    private record LogonResp(String status, Integer code) {
+        static LogonResp ok() { return new LogonResp("OK", null); }
+        static LogonResp error(int code) { return new LogonResp("ERROR", code); }
     }
 
+    private record BroadcastReq(String message) {}
+
+    private record BroadcastResp(String status, Integer code) {
+        static BroadcastResp ok() { return new BroadcastResp("OK", null); }
+        static BroadcastResp error(int code) { return new BroadcastResp("ERROR", code); }
+    }
+
+    private record Users(String users) {}
+
+    private record PrivateReq(String to, String message) {}
+
+    private record PrivateMsg(String from, String message) {}
+
+    private record PrivateResp(String status, Integer code) {
+        static PrivateResp ok() { return new PrivateResp("OK", null); }
+        static PrivateResp error(int code) { return new PrivateResp("ERROR", code); }
+    }
+
+    private record GameStartReq(String opponent) {}
+
+    private record GameStartResp(String status, Integer code, String message) {
+        static GameStartResp ok() { return new GameStartResp("OK", null, null); }
+        static GameStartResp error(int code, String msg) { return new GameStartResp("ERROR", code, msg); }
+    }
+
+    private record GameStarted(String opponent) {}
+
+    private record GameGuessReq(String choice) {}
+
+    private record GameGuessResp(String status, Integer code, String message) {
+        static GameGuessResp ok() { return new GameGuessResp("OK", null, null); }
+        static GameGuessResp error(Integer code, String msg) { return new GameGuessResp("ERROR", code, msg); }
+    }
+
+    private record PongError(int code) {}
+
+    private record ByeResp(String status) {
+        static ByeResp ok() { return new ByeResp("OK"); }
+    }
+
+    private record Hangup(int reason) {}
 }

@@ -14,17 +14,15 @@ public class ChatApp {
 
             printHelp();
 
-
             while (true) {
                 String input = scanner.nextLine().trim();
 
-                if (input.equalsIgnoreCase("help")) {
-                    System.out.println("Commands:");
-                    System.out.println("  list             : list connected users");
-                    System.out.println("  /msg <u> <text>  : send private message");
-                    System.out.println("  bye              : logout and exit");
-                } else if (input.equalsIgnoreCase("list")) {
+                if (input.equalsIgnoreCase("help") || input.equalsIgnoreCase("/help")) {
+                    printHelp();
+
+                } else if (input.equalsIgnoreCase("list") || input.equalsIgnoreCase("/list")) {
                     user.requestUserList();
+
                 } else if (input.startsWith("/msg ")) {
                     String[] parts = input.split(" ", 3);
                     if (parts.length < 3) {
@@ -34,18 +32,34 @@ public class ChatApp {
                     String to = parts[1];
                     String msg = parts[2];
                     user.sendPrivate(to, msg);
-                } else if (input.equalsIgnoreCase("bye")) {
+
+                } else if (input.startsWith("game ") || input.startsWith("/game ")) {
+                    String opponent = input.replaceFirst("^/?game\\s+", "").trim();
+                    if (opponent.isEmpty()) {
+                        System.out.println("Usage: game <username>");
+                        continue;
+                    }
+                    user.startGame(opponent);
+
+                } else if (input.startsWith("guess ") || input.startsWith("/guess ")) {
+                    String choice = input.replaceFirst("^/?guess\\s+", "").trim();
+                    if (choice.isEmpty()) {
+                        System.out.println("Usage: guess <HEADS|TAILS>");
+                        continue;
+                    }
+                    user.sendGameGuess(choice);
+
+                } else if (input.equalsIgnoreCase("bye") || input.equalsIgnoreCase("/bye")) {
                     user.logout();
                     user.close();
                     break;
+
                 } else if (!input.isBlank()) {
-                    user.sendMessage(input); // broadcast
+                    user.sendMessage(input);
                 }
             }
 
-
-            user.close();
-            System.out.println("Disconnected. Bye!");
+            System.out.println("disconnected. Bye!");
         } catch (IOException e) {
             System.err.println("Could not start chat client: " + e.getMessage());
         }
@@ -53,10 +67,10 @@ public class ChatApp {
 
     private static void printHelp() {
         System.out.println("Available commands:");
-        System.out.println("  /list     : show all connected users");
-        System.out.println("  /help     : show this help");
-        System.out.println("  /msg <u> <text>  : send private message");
-        System.out.println("  /bye      : logout and exit");
+        System.out.println("  /list             : show all connected users");
+        System.out.println("  /msg <u> <text>   : send private message");
+        System.out.println("  game <user>       : start heads or tails game");
+        System.out.println("  guess <h/t>       : make heads or tails guess");
+        System.out.println("  /bye              : logout and exit");
     }
-
 }
