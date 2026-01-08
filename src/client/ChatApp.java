@@ -16,6 +16,7 @@ public class ChatApp {
 
             while (true) {
                 String input = scanner.nextLine().trim();
+                if (input.isBlank()) continue;
 
                 if (input.equalsIgnoreCase("help") || input.equalsIgnoreCase("/help")) {
                     printHelp();
@@ -29,9 +30,32 @@ public class ChatApp {
                         System.out.println("Usage: /msg <username> <message>");
                         continue;
                     }
-                    String to = parts[1];
-                    String msg = parts[2];
-                    user.sendPrivate(to, msg);
+                    user.sendPrivate(parts[1], parts[2]);
+
+                } else if (input.startsWith("/sendfile ")) {
+                    String[] parts = input.split(" ", 3);
+                    if (parts.length < 3) {
+                        System.out.println("Usage: /sendfile <username> <path>");
+                        continue;
+                    }
+                    user.offerFile(parts[1], parts[2]);
+
+                } else if (input.startsWith("/acceptfile ")) {
+                    String[] parts = input.split(" ", 3);
+                    if (parts.length < 3) {
+                        System.out.println("Usage: /acceptfile <transferId> <savePath>");
+                        continue;
+                    }
+                    user.acceptFile(parts[1], parts[2]);
+
+                } else if (input.startsWith("/rejectfile ")) {
+                    String[] parts = input.split(" ", 3);
+                    if (parts.length < 2) {
+                        System.out.println("Usage: /rejectfile <transferId> [reason]");
+                        continue;
+                    }
+                    String reason = parts.length == 3 ? parts[2] : "";
+                    user.rejectFile(parts[1], reason);
 
                 } else if (input.startsWith("game ") || input.startsWith("/game ")) {
                     String opponent = input.replaceFirst("^/?game\\s+", "").trim();
@@ -44,7 +68,7 @@ public class ChatApp {
                 } else if (input.startsWith("guess ") || input.startsWith("/guess ")) {
                     String choice = input.replaceFirst("^/?guess\\s+", "").trim();
                     if (choice.isEmpty()) {
-                        System.out.println("Usage: guess <HEADS|TAILS>");
+                        System.out.println("Usage: guess <HEADS|TAILS|h|t>");
                         continue;
                     }
                     user.sendGameGuess(choice);
@@ -54,7 +78,8 @@ public class ChatApp {
                     user.close();
                     break;
 
-                } else if (!input.isBlank()) {
+                } else {
+                    // everything else = broadcast
                     user.sendMessage(input);
                 }
             }
@@ -67,10 +92,13 @@ public class ChatApp {
 
     private static void printHelp() {
         System.out.println("Available commands:");
-        System.out.println("  /list             : show all connected users");
-        System.out.println("  /msg <u> <text>   : send private message");
-        System.out.println("  game <user>       : start heads or tails game");
-        System.out.println("  guess <h/t>       : make heads or tails guess");
-        System.out.println("  /bye              : logout and exit");
+        System.out.println("  /list                         : show all connected users");
+        System.out.println("  /msg <u> <text>               : send private message");
+        System.out.println("  /sendfile <u> <path>          : offer a file to user");
+        System.out.println("  /acceptfile <id> <savePath>   : accept incoming file");
+        System.out.println("  /rejectfile <id> [reason]     : reject incoming file");
+        System.out.println("  game <user>                   : start heads or tails game");
+        System.out.println("  guess <h/t>                   : make heads or tails guess");
+        System.out.println("  /bye                          : logout and exit");
     }
 }

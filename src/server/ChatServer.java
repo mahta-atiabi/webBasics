@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ChatServer {
 
     private final Map<String, ClientHandler> clients = new ConcurrentHashMap<>();
-    private final GameManager gameManager = new GameManager();   // <-- NEW
+    private final GameManager gameManager = new GameManager();
 
     public static void main(String[] args) {
         new ChatServer().start(1337);

@@ -155,3 +155,13 @@ Example:
 C -> S: BROADCAST_REQ {"aaaa}
 S -> C: PARSE_ERROR
 ```
+
+
+C1 -> S: FILE_OFFER_REQ {"to":"<username>","filename":"<filename>","size":<size>,"sha256":"<sha256>"}
+S  -> C1: FILE_OFFER_RESP {"status":"OK","transferId":"<transferId>"}
+S  -> C2: FILE_OFFERED {"from":"<username>","transferId":"<transferId>","filename":"<filename>","size":<size>,"sha256":"<sha256>"}
+
+unhappy flow
+S -> C1: FILE_OFFER_RESP {"status":"ERROR","code":<error code>}'
+S -> C2: FILE_REJECT_RESP {"status":"ERROR","code":<error code>}
+
