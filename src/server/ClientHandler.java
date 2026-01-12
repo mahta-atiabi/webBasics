@@ -68,6 +68,11 @@ public class ClientHandler {
             case "PRIVATE_REQ" -> handlePrivateReq(body);
             case "GAME_START_REQ" -> handleGameStart(body);
             case "GAME_GUESS_REQ" -> handleGameGuess(body);
+
+            case "FILE_OFFER_REQ" -> handleFileOfferReq(body);
+            case "FILE_ACCEPT_REQ" -> handleFileAcceptReq(body);
+            case "FILE_REJECT_REQ" -> handleFileRejectReq(body);
+
             case "PONG" -> handlePong();
             case "BYE" -> handleBye();
             default -> send("UNKNOWN_COMMAND");
@@ -231,7 +236,6 @@ public class ClientHandler {
         opponentHandler.sendMessage("GAME_STARTED", new GameStarted(username));
     }
 
-
     private void handleGameGuess(String body) {
         if (!loggedIn) {
             sendMessage("GAME_GUESS_RESP", GameGuessResp.error(6210, "Not logged in"));
@@ -260,7 +264,6 @@ public class ClientHandler {
         choice = choice.toUpperCase();
 
         GameManager.RunningGame running = server.gameManager().currentGame();
-
         GameManager.GameResult result = server.gameManager().submitGuess(username, choice);
 
         if ("ERROR".equals(result.type)) {
@@ -281,6 +284,97 @@ public class ClientHandler {
     }
 
 
+    private void handleFileOfferReq(String body) {
+        if (!loggedIn || username == null) {
+            sendMessage("FILE_OFFER_RESP", FileOfferResp.error(6000));
+            return;
+        }
+        if (body == null || body.isBlank()) { send("PARSE_ERROR"); return; }
+
+        final FileOfferReq req;
+        try { req = Json.MAPPER.readValue(body, FileOfferReq.class); }
+        catch (JsonProcessingException e) { send("PARSE_ERROR"); return; }
+
+        if (req.to() == null || req.to().isBlank() ||
+                req.filename() == null || req.filename().isBlank() ||
+                req.size() <= 0 ||
+                req.sha256() == null || req.sha256().isBlank()) {
+            sendMessage("FILE_OFFER_RESP", FileOfferResp.error(9001));
+            return;
+        }
+
+        ClientHandler receiver = server.getClient(req.to());
+        if (receiver == null) {
+            sendMessage("FILE_OFFER_RESP", FileOfferResp.error(9000));
+            return;
+        }
+
+        var t = server.fileTransfers().createOffer(username, req.to(), req.filename(), req.size(), req.sha256());
+
+        sendMessage("FILE_OFFER_RESP", FileOfferResp.ok(t.id));
+        receiver.sendMessage("FILE_OFFERED",
+                new FileOffered(username, t.id, t.filename, t.size, t.sha256));
+    }
+
+    private void handleFileAcceptReq(String body) {
+        if (!loggedIn || username == null) {
+            sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(6000));
+            return;
+        }
+        if (body == null || body.isBlank()) { send("PARSE_ERROR"); return; }
+
+        final FileAcceptReq req;
+        try { req = Json.MAPPER.readValue(body, FileAcceptReq.class); }
+        catch (JsonProcessingException e) { send("PARSE_ERROR"); return; }
+
+        var t = server.fileTransfers().get(req.transferId());
+        if (t == null) { sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9003)); return; }
+        if (!username.equals(t.to)) { sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9004)); return; }
+        if (t.state != FileTransferManager.State.OFFERED) { sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9005)); return; }
+
+        t.state = FileTransferManager.State.ACCEPTED;
+        sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.ok());
+
+        ClientHandler sender = server.getClient(t.from);
+        if (sender != null) {
+            sender.sendMessage("FILE_ACCEPTED", new FileAccepted(t.id, username));
+        }
+
+        int filePort = 14444;
+        String host = "127.0.0.1";
+
+        if (sender != null) {
+            sender.sendMessage("FILE_TRANSFER_READY", new FileTransferReady(t.id, host, filePort, t.uploadToken, "UPLOAD"));
+        }
+        sendMessage("FILE_TRANSFER_READY", new FileTransferReady(t.id, host, filePort, t.downloadToken, "DOWNLOAD"));
+    }
+
+    private void handleFileRejectReq(String body) {
+        if (!loggedIn || username == null) {
+            sendMessage("FILE_REJECT_RESP", FileRejectResp.error(6000));
+            return;
+        }
+        if (body == null || body.isBlank()) { send("PARSE_ERROR"); return; }
+
+        final FileRejectReq req;
+        try { req = Json.MAPPER.readValue(body, FileRejectReq.class); }
+        catch (JsonProcessingException e) { send("PARSE_ERROR"); return; }
+
+        var t = server.fileTransfers().get(req.transferId());
+        if (t == null) { sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9003)); return; }
+        if (!username.equals(t.to)) { sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9004)); return; }
+        if (t.state != FileTransferManager.State.OFFERED) { sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9005)); return; }
+
+        t.state = FileTransferManager.State.REJECTED;
+
+        sendMessage("FILE_REJECT_RESP", FileRejectResp.ok());
+        ClientHandler sender = server.getClient(t.from);
+        if (sender != null) {
+            sender.sendMessage("FILE_REJECTED", new FileRejected(t.id, username, req.reason()));
+        }
+    }
+
+
     private void handlePong() {
         if (!expectingPong) {
             sendMessage("PONG_ERROR", new PongError(8000));
@@ -294,24 +388,18 @@ public class ClientHandler {
         disconnect();
     }
 
-
     private void pingLoop() {
         try {
-            // Wait until logged in; first ping 10 seconds AFTER login (spec)
             while (running && !loggedIn) {
                 Thread.sleep(50);
             }
 
             while (running) {
-                if (!loggedIn) {
-                    break;
-                }
+                if (!loggedIn) break;
 
                 Thread.sleep(10_000);
 
-                if (!running || !loggedIn) {
-                    break;
-                }
+                if (!running || !loggedIn) break;
 
                 expectingPong = true;
                 send("PING");
@@ -347,17 +435,13 @@ public class ClientHandler {
     }
 
     private void disconnect() {
-        if (!running) {
-            return;
-        }
+        if (!running) return;
+
         running = false;
         loggedIn = false;
         expectingPong = false;
 
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-        }
+        try { socket.close(); } catch (IOException ignored) {}
 
         if (username != null) {
             server.removeUser(username, this);
@@ -415,4 +499,28 @@ public class ClientHandler {
     }
 
     private record Hangup(int reason) {}
+
+    private record FileOfferReq(String to, String filename, long size, String sha256) {}
+    private record FileOfferResp(String status, String transferId, Integer code) {
+        static FileOfferResp ok(String id) { return new FileOfferResp("OK", id, null); }
+        static FileOfferResp error(int code) { return new FileOfferResp("ERROR", null, code); }
+    }
+
+    private record FileOffered(String from, String transferId, String filename, long size, String sha256) {}
+
+    private record FileAcceptReq(String transferId) {}
+    private record FileAcceptResp(String status, Integer code) {
+        static FileAcceptResp ok() { return new FileAcceptResp("OK", null); }
+        static FileAcceptResp error(int code) { return new FileAcceptResp("ERROR", code); }
+    }
+    private record FileAccepted(String transferId, String by) {}
+
+    private record FileRejectReq(String transferId, String reason) {}
+    private record FileRejectResp(String status, Integer code) {
+        static FileRejectResp ok() { return new FileRejectResp("OK", null); }
+        static FileRejectResp error(int code) { return new FileRejectResp("ERROR", code); }
+    }
+    private record FileRejected(String transferId, String by, String reason) {}
+
+    private record FileTransferReady(String transferId, String host, int port, String token, String role) {}
 }

@@ -13,11 +13,17 @@ public class ChatServer {
     private final Map<String, ClientHandler> clients = new ConcurrentHashMap<>();
     private final GameManager gameManager = new GameManager();
 
+    private final FileTransferManager fileTransfers = new FileTransferManager();
+    private final FileServer fileServer = new FileServer(this, fileTransfers);
+
     public static void main(String[] args) {
         new ChatServer().start(1337);
     }
 
     public void start(int port) {
+        // Start separate file socket server
+        fileServer.start(14444);
+
         System.out.println("Server listening on port " + port + "...");
 
         try (ServerSocket serverSocket = new ServerSocket(port)) {
@@ -35,6 +41,9 @@ public class ChatServer {
         return gameManager;
     }
 
+    public FileTransferManager fileTransfers() {
+        return fileTransfers;
+    }
 
     public boolean registerUser(String username, ClientHandler handler) {
         ClientHandler existing = clients.putIfAbsent(username, handler);
@@ -57,7 +66,6 @@ public class ChatServer {
         }
     }
 
-
     public void broadcastChat(String fromUser, String message, ClientHandler sender) {
         broadcastToOthers(message("BROADCAST", new Broadcast(fromUser, message)), sender);
     }
@@ -69,6 +77,7 @@ public class ChatServer {
             }
         }
     }
+
     public String getUserList() {
         return String.join(",", clients.keySet());
     }
