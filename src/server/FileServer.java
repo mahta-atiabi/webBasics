@@ -182,7 +182,7 @@ public class FileServer {
             if (b == -1) break;
             if (b == '\n') break;
             if (b != '\r') bos.write(b);
-            if (bos.size() > 10_000) return null; // sanity limit
+            if (bos.size() > 10_000) return null;
         }
         if (bos.size() == 0) return null;
         return bos.toString(StandardCharsets.UTF_8);

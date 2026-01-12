@@ -21,7 +21,6 @@ public class ChatServer {
     }
 
     public void start(int port) {
-        // Start separate file socket server
         fileServer.start(14444);
 
         System.out.println("Server listening on port " + port + "...");
