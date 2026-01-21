@@ -245,7 +245,7 @@ public class User {
         }
         String from = n.path("from").asText("");
         String msg = n.path("message").asText("");
-        System.out.println("[PM] " + from + ": " + msg);
+        System.out.println("[PrivateMessage] " + from + ": " + msg);
     }
 
     private void handlePrivateResp(String body) {
@@ -256,10 +256,9 @@ public class User {
         }
         String status = n.path("status").asText("");
         if ("OK".equals(status)) {
-            System.out.println("[PM] delivered.");
+            System.out.println("[PrivateMessage] delivered.");
         } else {
-            int code = n.path("code").asInt(-1);
-            System.out.println("[PM] failed, error code: " + code);
+            System.out.println("[PrivateMessage] failed, client does not exist");
         }
     }
 
