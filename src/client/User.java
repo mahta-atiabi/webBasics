@@ -39,9 +39,10 @@ public class User {
     private void readWelcome() throws IOException {
         String line = reader.readLine();
         if (line != null) {
-            System.out.println("Server: " + line);
+            handleServerLine(line);
         }
     }
+
 
     private void logOn(String username) {
         sendRaw("LOGON {\"username\":\"" + escape(username) + "\"}");
@@ -175,6 +176,14 @@ public class User {
             case "PRIVATE" -> handlePrivate(body);
             case "PRIVATE_RESP" -> handlePrivateResp(body);
             case "USERS" -> handleUsers(body);
+            case "HI" -> {
+            }
+            case "LOGON_RESP" -> handleLogonResp(body);
+            case "BROADCAST_RESP" -> {
+            }
+            case "JOINED" -> handleJoined(body);
+            case "LEFT" -> handleLeft(body);
+
 
             case "GAME_START_RESP" -> handleGameStartResp(body);
             case "GAME_STARTED" -> handleGameStarted(body);
@@ -198,15 +207,47 @@ public class User {
 
     private void handleBroadcast(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("Server: BROADCAST " + body); return; }
+        if (n == null) {
+            System.out.println("Server: BROADCAST " + body);
+            return;
+        }
         String user = n.path("username").asText("");
         String msg = n.path("message").asText("");
         System.out.println(user + ": " + msg);
     }
 
+    private void handleLogonResp(String body) {
+        JsonNode n = readJson(body);
+        if (n == null) return;
+
+        String status = n.path("status").asText("");
+        if ("OK".equals(status)) {
+            System.out.println("Logged in.");
+        } else {
+            int code = n.path("code").asInt(-1);
+            System.out.println("Login failed (code " + code + ").");
+        }
+    }
+
+    private void handleJoined(String body) {
+        JsonNode n = readJson(body);
+        if (n == null) return;
+        System.out.println("[INFO] " + n.path("username").asText("") + " joined.");
+    }
+
+    private void handleLeft(String body) {
+        JsonNode n = readJson(body);
+        if (n == null) return;
+        System.out.println("[INFO] " + n.path("username").asText("") + " left.");
+    }
+
+
     private void handlePrivate(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("Server: PRIVATE " + body); return; }
+        if (n == null) {
+            System.out.println("Server: PRIVATE " + body);
+            return;
+        }
         String from = n.path("from").asText("");
         String msg = n.path("message").asText("");
         System.out.println("[PM] " + from + ": " + msg);
@@ -214,7 +255,10 @@ public class User {
 
     private void handlePrivateResp(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[PM] Invalid response: " + body); return; }
+        if (n == null) {
+            System.out.println("[PM] Invalid response: " + body);
+            return;
+        }
         String status = n.path("status").asText("");
         if ("OK".equals(status)) {
             System.out.println("[PM] delivered.");
@@ -226,7 +270,10 @@ public class User {
 
     private void handleUsers(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("Server: USERS " + body); return; }
+        if (n == null) {
+            System.out.println("Server: USERS " + body);
+            return;
+        }
         String users = n.path("users").asText("");
         if (users.isBlank()) System.out.println("Connected users: (none)");
         else System.out.println("Connected users: " + users);
@@ -234,7 +281,10 @@ public class User {
 
     private void handleGameStartResp(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[GAME] Invalid start resp: " + body); return; }
+        if (n == null) {
+            System.out.println("[GAME] Invalid start resp: " + body);
+            return;
+        }
         String status = n.path("status").asText("");
         if ("OK".equals(status)) {
             System.out.println("[GAME] Game start request accepted.");
@@ -247,14 +297,20 @@ public class User {
 
     private void handleGameStarted(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[GAME] Game started: " + body); return; }
+        if (n == null) {
+            System.out.println("[GAME] Game started: " + body);
+            return;
+        }
         String opponent = n.path("opponent").asText("");
         System.out.println("[GAME] Heads or tails game started with: " + opponent);
     }
 
     private void handleGameGuessResp(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[GAME] Invalid guess resp: " + body); return; }
+        if (n == null) {
+            System.out.println("[GAME] Invalid guess resp: " + body);
+            return;
+        }
         String status = n.path("status").asText("");
         if ("OK".equals(status)) {
             System.out.println("[GAME] Guess accepted.");
@@ -267,7 +323,10 @@ public class User {
 
     private void handleGameUpdate(String body) {
         JsonNode node = readJson(body);
-        if (node == null) { System.out.println("[GAME] Invalid update: " + body); return; }
+        if (node == null) {
+            System.out.println("[GAME] Invalid update: " + body);
+            return;
+        }
 
         String type = node.path("type").asText("");
         switch (type) {
@@ -302,7 +361,10 @@ public class User {
 
     private void handleFileOfferResp(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[FILE] Offer resp: " + body); return; }
+        if (n == null) {
+            System.out.println("[FILE] Offer resp: " + body);
+            return;
+        }
 
         String status = n.path("status").asText("");
         if (!"OK".equals(status)) {
@@ -331,7 +393,10 @@ public class User {
 
     private void handleFileOffered(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[FILE] Incoming: " + body); return; }
+        if (n == null) {
+            System.out.println("[FILE] Incoming: " + body);
+            return;
+        }
 
         String from = n.path("from").asText("");
         String id = n.path("transferId").asText("");
@@ -348,7 +413,10 @@ public class User {
 
     private void handleFileAcceptResp(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[FILE] Accept resp: " + body); return; }
+        if (n == null) {
+            System.out.println("[FILE] Accept resp: " + body);
+            return;
+        }
         String status = n.path("status").asText("");
         if ("OK".equals(status)) System.out.println("[FILE] Accepted. Waiting for transfer details...");
         else System.out.println("[FILE] Accept failed, code=" + n.path("code").asInt(-1));
@@ -356,7 +424,10 @@ public class User {
 
     private void handleFileRejectResp(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[FILE] Reject resp: " + body); return; }
+        if (n == null) {
+            System.out.println("[FILE] Reject resp: " + body);
+            return;
+        }
         String status = n.path("status").asText("");
         if ("OK".equals(status)) System.out.println("[FILE] Rejected.");
         else System.out.println("[FILE] Reject failed, code=" + n.path("code").asInt(-1));
@@ -364,14 +435,20 @@ public class User {
 
     private void handleFileAccepted(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[FILE] Accepted: " + body); return; }
+        if (n == null) {
+            System.out.println("[FILE] Accepted: " + body);
+            return;
+        }
         System.out.println("[FILE] Receiver accepted transfer " + n.path("transferId").asText("") +
                 " by " + n.path("by").asText(""));
     }
 
     private void handleFileRejected(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[FILE] Rejected: " + body); return; }
+        if (n == null) {
+            System.out.println("[FILE] Rejected: " + body);
+            return;
+        }
         System.out.println("[FILE] Receiver rejected transfer " + n.path("transferId").asText("") +
                 " by " + n.path("by").asText("") +
                 " reason=" + n.path("reason").asText(""));
@@ -379,7 +456,10 @@ public class User {
 
     private void handleFileTransferReady(String body) {
         JsonNode n = readJson(body);
-        if (n == null) { System.out.println("[FILE] Transfer ready: " + body); return; }
+        if (n == null) {
+            System.out.println("[FILE] Transfer ready: " + body);
+            return;
+        }
 
         String id = n.path("transferId").asText("");
         String host = n.path("host").asText("127.0.0.1");
@@ -449,7 +529,8 @@ public class User {
             try {
                 Files.createDirectories(savePath.toAbsolutePath().getParent() == null
                         ? Path.of(".") : savePath.toAbsolutePath().getParent());
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
 
             MessageDigest md;
             try {
@@ -484,21 +565,30 @@ public class User {
 
                 if (remaining != 0) {
                     System.out.println("[FILE] Download ended early. Missing " + remaining + " bytes.");
-                    try { Files.deleteIfExists(savePath); } catch (Exception ignored) {}
+                    try {
+                        Files.deleteIfExists(savePath);
+                    } catch (Exception ignored) {
+                    }
                     return;
                 }
 
                 String got = HexFormat.of().formatHex(md.digest());
                 if (!got.equalsIgnoreCase(offer.sha256)) {
                     System.out.println("[FILE] CHECKSUM MISMATCH! expected=" + offer.sha256 + " got=" + got);
-                    try { Files.deleteIfExists(savePath); } catch (Exception ignored) {}
+                    try {
+                        Files.deleteIfExists(savePath);
+                    } catch (Exception ignored) {
+                    }
                 } else {
                     System.out.println("[FILE] Download complete and checksum OK.");
                 }
 
             } catch (Exception e) {
                 System.out.println("[FILE] Download error: " + e.getMessage());
-                try { Files.deleteIfExists(savePath); } catch (Exception ignored) {}
+                try {
+                    Files.deleteIfExists(savePath);
+                } catch (Exception ignored) {
+                }
             }
         });
         t.setDaemon(true);
@@ -512,7 +602,6 @@ public class User {
     private void handleFileFailed(String body) {
         System.out.println("[FILE] FAILED " + body);
     }
-
 
 
     private JsonNode readJson(String body) {
@@ -546,6 +635,9 @@ public class User {
         socket.close();
     }
 
-    private record IncomingOffer(String from, String filename, long size, String sha256) {}
-    private record OutgoingOffer(String to, Path path, String filename, long size, String sha256) {}
+    private record IncomingOffer(String from, String filename, long size, String sha256) {
+    }
+
+    private record OutgoingOffer(String to, Path path, String filename, long size, String sha256) {
+    }
 }

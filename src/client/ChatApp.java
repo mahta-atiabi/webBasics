@@ -7,7 +7,7 @@ public class ChatApp {
 
     public static void main(String[] args) {
         try (Scanner scanner = new Scanner(System.in)) {
-            System.out.print("USERNAME: ");
+            System.out.print("Hello and welcome to my chatbot, please provide an username: ");
             String username = scanner.nextLine().trim();
 
             User user = new User(username);
@@ -91,14 +91,18 @@ public class ChatApp {
     }
 
     private static void printHelp() {
+        System.out.println("**************************************************************************");
         System.out.println("Available commands:");
         System.out.println("  /list                         : show all connected users");
-        System.out.println("  /msg <u> <text>               : send private message");
-        System.out.println("  /sendfile <u> <path>          : offer a file to user");
+        System.out.println("  /help                         : show all commands");
+        System.out.println("  /msg <username> <text>        : send private message");
+        System.out.println("  /sendfile <username> <path>   : offer a file to user");
         System.out.println("  /acceptfile <id> <savePath>   : accept incoming file");
         System.out.println("  /rejectfile <id> [reason]     : reject incoming file");
-        System.out.println("  game <user>                   : start heads or tails game");
-        System.out.println("  guess <h/t>                   : make heads or tails guess");
+        System.out.println("  /game <user>                  : start heads or tails game");
+        System.out.println("  /guess <heads/tails>          : make heads or tails guess");
         System.out.println("  /bye                          : logout and exit");
+        System.out.println("**************************************************************************");
+
     }
 }
