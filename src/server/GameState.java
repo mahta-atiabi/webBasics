@@ -22,15 +22,6 @@ public class GameState {
         return playerA.equals(u) || playerB.equals(u);
     }
 
-    public String other(String u) {
-        if (playerA.equals(u)) {
-            return playerB;
-        }
-        if (playerB.equals(u)) {
-            return playerA;
-        }
-        return null;
-    }
 
     public void setGuess(String user, String choice) {
         if (playerA.equals(user)) {
