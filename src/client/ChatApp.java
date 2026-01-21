@@ -79,7 +79,6 @@ public class ChatApp {
                     break;
 
                 } else {
-                    // everything else = broadcast
                     user.sendMessage(input);
                 }
             }

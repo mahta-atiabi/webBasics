@@ -15,9 +15,6 @@ public class GameManager {
         return StartResult.ok();
     }
 
-    public synchronized boolean isPlayerInGame(String user) {
-        return game != null && game.isPlayer(user);
-    }
 
     public synchronized RunningGame currentGame() {
         if (game == null) {

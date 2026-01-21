@@ -100,7 +100,6 @@ public class FileServer {
         Socket down = downloadSockets.get(transferId);
         if (up == null || down == null) return;
 
-        // Start piping once (remove from maps so we don't start twice)
         uploadSockets.remove(transferId);
         downloadSockets.remove(transferId);
 

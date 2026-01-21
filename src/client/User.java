@@ -176,20 +176,15 @@ public class User {
             case "PRIVATE" -> handlePrivate(body);
             case "PRIVATE_RESP" -> handlePrivateResp(body);
             case "USERS" -> handleUsers(body);
-            case "HI" -> {
-            }
+            case "HI" -> {}
             case "LOGON_RESP" -> handleLogonResp(body);
-            case "BROADCAST_RESP" -> {
-            }
+            case "BROADCAST_RESP" -> {}
             case "JOINED" -> handleJoined(body);
             case "LEFT" -> handleLeft(body);
-
-
             case "GAME_START_RESP" -> handleGameStartResp(body);
             case "GAME_STARTED" -> handleGameStarted(body);
             case "GAME_GUESS_RESP" -> handleGameGuessResp(body);
             case "GAME_UPDATE" -> handleGameUpdate(body);
-
             case "FILE_OFFER_RESP" -> handleFileOfferResp(body);
             case "FILE_OFFERED" -> handleFileOffered(body);
             case "FILE_ACCEPT_RESP" -> handleFileAcceptResp(body);
