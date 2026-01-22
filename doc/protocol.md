@@ -156,12 +156,229 @@ C -> S: BROADCAST_REQ {"aaaa}
 S -> C: PARSE_ERROR
 ```
 
+# 7. Request list of connected users
+
+Returns the list of currently logged-in users.
+
+## 7.1 Happy flow
+
+C -> S: USERS_REQ
+S -> C: USERS_RESP {"status":"OK","users":["<username1>","<username2>"]}
+
+
+- `users`: JSON array containing usernames of connected/logged-in users.
+
+## 7.2 Unhappy flow
+
+S -> C: USERS_RESP {"status":"ERROR","code":<error code>}
+
+
+Possible `<error code>`:
+
+| Error code | Description           |
+|------------|-----------------------|
+| 6000       | User is not logged in |
+
+
+# 8. Private message
+
+Sends a message from one user to exactly one other connected user.
+
+## 8.1 Happy flow
+
+C -> S: PRIVATE_REQ {"to":"<username>","message":"<message>"}
+S -> C: PRIVATE_RESP {"status":"OK"}
+
+
+The receiving user receives:
+
+S -> C2: PRIVATE {"from":"<username>","message":"<message>"}
+
+
+- `to`: username of the receiver.
+- `from`: username of the sender.
+- `<message>`: the message that must be sent.
+
+## 8.2 Unhappy flow
+
+S -> C: PRIVATE_RESP {"status":"ERROR","code":<error code>}
+
+
+Possible `<error code>`:
+
+| Error code | Description                  |
+|------------|------------------------------|
+| 6000       | User is not logged in        |
+| 6101       | Invalid request (missing fields) |
+| 6102       | Target user does not exist   |
+
+
+# 9. Heads or tails game
+
+Two users can play a heads-or-tails game. One user starts the game by selecting an opponent. After the game is started, both users can send guesses. The server broadcasts game updates to both players.
+
+## 9.1 Start game happy flow
+
+C -> S: GAME_START_REQ {"opponent":"<username>"}
+S -> C: GAME_START_RESP {"status":"OK"}
+S -> C1: GAME_STARTED {"opponent":"<username2>"}
+S -> C2: GAME_STARTED {"opponent":"<username1>"}
+
+
+- `opponent`: username of the opponent.
+
+## 9.2 Start game unhappy flow
+
+S -> C: GAME_START_RESP {"status":"ERROR","code":<error code>,"message":"<message>"}
+
+
+Possible `<error code>`:
+
+| Error code | Description                        |
+|------------|------------------------------------|
+| 6210       | User is not logged in              |
+| 6201       | Invalid opponent / user does not exist |
+| 6202       | Cannot play against yourself       |
+| 6203       | Another game is already running    |
+
+
+
+## 9.3 Guess happy flow
+
+C -> S: GAME_GUESS_REQ {"choice":"<choice>"}
+S -> C: GAME_GUESS_RESP {"status":"OK"}
+
+
+- `<choice>`: either `HEADS` or `TAILS`.
+
+After a guess, both players receive updates:
+
+S -> C: GAME_UPDATE { ... }
+S -> C2: GAME_UPDATE { ... }
+
+
+## 9.4 Guess unhappy flow
+
+S -> C: GAME_GUESS_RESP {"status":"ERROR","code":<error code>,"message":"<message>"}
+
+
+Possible `<error code>`:
+
+| Error code | Description               |
+|------------|---------------------------|
+| 6210       | User is not logged in     |
+| 6211       | Missing choice            |
+| 6212       | Invalid choice (use HEADS or TAILS)         |
+
+
+## 9.5 Game updates
+
+The server sends game updates to both players.
+
+S -> C: GAME_UPDATE {"type":"<type>","code":<code>,"message":"<message>","coin":"<coin>","pointTo":"<username>","winner":"<username>","scoreA":<score>,"scoreB":<score>}
+
+
+- `type` can be:
+    - `WAITING` (waiting for opponent guess) {"type":"WAITING","message":"Waiting for opponent guess"}
+    - `RETRY` (both chose the same, guess again) {"type":"RETRY","message":"Both chose the same. Please guess again."}
+    - `ROUND` (round completed)
+    - `OVER` (game completed)
+    - `ERROR` (game error update)
+
+
+# 10. File transfer
+
+A user can offer a file to another user. The receiving user can accept or reject the offer. After acceptance, the actual transfer happens via a separate socket connection.
+
+## 10.1 Offer happy flow
+
+Sender offers a file:
 
 C1 -> S: FILE_OFFER_REQ {"to":"<username>","filename":"<filename>","size":<size>,"sha256":"<sha256>"}
-S  -> C1: FILE_OFFER_RESP {"status":"OK","transferId":"<transferId>"}
-S  -> C2: FILE_OFFERED {"from":"<username>","transferId":"<transferId>","filename":"<filename>","size":<size>,"sha256":"<sha256>"}
+S -> C1: FILE_OFFER_RESP {"status":"OK","transferId":"<transferId>"}
+S -> C2: FILE_OFFERED {"from":"<username>","transferId":"<transferId>","filename":"<filename>","size":<size>,"sha256":"<sha256>"}
 
-unhappy flow
-S -> C1: FILE_OFFER_RESP {"status":"ERROR","code":<error code>}'
+
+- `size`: file size in bytes.
+- `sha256`: SHA-256 checksum of the file content, hex encoded.
+- `transferId`: unique identifier for this transfer.
+
+
+
+## 10.2 Offer unhappy flow
+
+S -> C1: FILE_OFFER_RESP {"status":"ERROR","code":<error code>}
+
+
+Possible `<error code>`:
+
+| Error code | Description                  |
+|------------|------------------------------|
+| 6000       | User is not logged in        |
+| 9000       | Target user does not exist   |
+| 9001       | Invalid offer request        |
+
+## 10.3 Accept happy flow
+
+Receiver accepts:
+
+C2 -> S: FILE_ACCEPT_REQ {"transferId":"<transferId>"}
+S -> C2: FILE_ACCEPT_RESP {"status":"OK"}
+S -> C1: FILE_ACCEPTED {"transferId":"<transferId>","by":"<username>"}
+
+
+## 10.4 Reject happy flow
+
+Receiver rejects:
+
+C2 -> S: FILE_REJECT_REQ {"transferId":"<transferId>","reason":"<reason>"}
+S -> C2: FILE_REJECT_RESP {"status":"OK"}
+S -> C1: FILE_REJECTED {"transferId":"<transferId>","by":"<username>","reason":"<reason>"}
+
+
+## 10.5 Accept/Reject unhappy flow
+
+S -> C2: FILE_ACCEPT_RESP {"status":"ERROR","code":<error code>}
 S -> C2: FILE_REJECT_RESP {"status":"ERROR","code":<error code>}
+
+
+Possible `<error code>`:
+
+| Error code | Description                             |
+|------------|-----------------------------------------|
+| 6000       | User is not logged in                   |
+| 9003       | Unknown transferId                      |
+| 9004       | Not allowed (you are not the receiver)  |
+| 9005       | Invalid transfer state                  |
+
+## 10.6 Separate socket transfer
+
+After acceptance, the server sends connection information to both users:
+
+S -> C1: FILE_TRANSFER_READY {"transferId":"<transferId>","host":"<host>","port":<port>,"token":"<token>","role":"UPLOAD"}
+S -> C2: FILE_TRANSFER_READY {"transferId":"<transferId>","host":"<host>","port":<port>,"token":"<token>","role":"DOWNLOAD"}
+
+
+Then both clients connect to the file socket:
+
+
+C -> FileSocket: FILE_SOCKET_HELLO {"transferId":"<transferId>","token":"<token>"}
+
+After `FILE_SOCKET_HELLO`, the raw file bytes are sent over the socket.
+The receiver verifies the SHA-256 checksum matches the offered `sha256`.
+
+After transfer completion, both users receive:
+
+S -> C1: FILE_DONE {"transferId":"<transferId>"}
+S -> C2: FILE_DONE {"transferId":"<transferId>"}
+
+If the transfer fails, both users receive:
+
+S -> C1: FILE_FAILED {"transferId":"<transferId>","reason":"<reason>"}
+S -> C2: FILE_FAILED {"transferId":"<transferId>","reason":"<reason>"}
+
+
+Possible `<reason>` values:
+- `TRANSFER_ABORTED`
+- `CHECKSUM_MISMATCH`
 

@@ -21,28 +21,35 @@ public class User {
     private final BufferedReader reader;
     private final PrintWriter writer;
 
+    private volatile boolean running = true;
+
     private final Map<String, IncomingOffer> incomingOffers = new ConcurrentHashMap<>();
     private final Map<String, OutgoingOffer> outgoingOffers = new ConcurrentHashMap<>();
     private final Map<String, String> acceptedSavePaths = new ConcurrentHashMap<>();
 
+    // Track the most recent offered file waiting for transferId
+    private volatile OutgoingOffer pendingOutgoingOffer = null;
+
     public User(String username) throws IOException {
         this.socket = new Socket(SERVER_HOST, SERVER_PORT);
 
-        this.reader = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        this.writer = new PrintWriter(socket.getOutputStream(), true);
+        this.reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+        this.writer = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
 
+        // Teacher protocol: server sends HI immediately after connect
         readWelcome();
+
+        // Teacher protocol: client logs on with LOGON
         logOn(username);
+
+        // Start listening for incoming messages (PING, LOGON_RESP, etc.)
         startListener();
     }
 
     private void readWelcome() throws IOException {
         String line = reader.readLine();
-        if (line != null) {
-            handleServerLine(line);
-        }
+        if (line != null) handleServerLine(line);
     }
-
 
     private void logOn(String username) {
         sendRaw("LOGON {\"username\":\"" + escape(username) + "\"}");
@@ -57,14 +64,12 @@ public class User {
     }
 
     public void sendPrivate(String to, String message) {
-        sendRaw("PRIVATE_REQ {\"to\":\"" + escape(to) +
-                "\",\"message\":\"" + escape(message) + "\"}");
+        sendRaw("PRIVATE_REQ {\"to\":\"" + escape(to) + "\",\"message\":\"" + escape(message) + "\"}");
     }
 
     public void requestUserList() {
         sendRaw("USERS_REQ");
     }
-
 
     public void startGame(String opponent) {
         sendRaw("GAME_START_REQ {\"opponent\":\"" + escape(opponent) + "\"}");
@@ -88,6 +93,7 @@ public class User {
         return c;
     }
 
+    // ---------------- FILE OFFER / TRANSFER ----------------
 
     public void offerFile(String to, String pathStr) {
         try {
@@ -102,6 +108,7 @@ public class User {
             String filename = path.getFileName().toString();
 
             OutgoingOffer offer = new OutgoingOffer(to, path, filename, size, sha256);
+            pendingOutgoingOffer = offer;
 
             sendRaw("FILE_OFFER_REQ {\"to\":\"" + escape(to) + "\"," +
                     "\"filename\":\"" + escape(filename) + "\"," +
@@ -109,8 +116,6 @@ public class User {
                     "\"sha256\":\"" + sha256 + "\"}");
 
             System.out.println("[FILE] Offer sent to " + to + ": " + filename + " (" + size + " bytes)");
-            outgoingOffers.put("__PENDING__" + pathStr, offer);
-
         } catch (Exception e) {
             System.out.println("[FILE] Could not offer file: " + e.getMessage());
         }
@@ -126,7 +131,10 @@ public class User {
         sendRaw("FILE_REJECT_REQ {\"transferId\":\"" + escape(transferId) + "\",\"reason\":\"" + escape(reason) + "\"}");
     }
 
+    // ---------------- low-level send/listen ----------------
+
     private void sendRaw(String line) {
+        if (!running) return;
         writer.println(line);
         writer.flush();
     }
@@ -135,11 +143,13 @@ public class User {
         Thread listenerThread = new Thread(() -> {
             try {
                 String line;
-                while ((line = reader.readLine()) != null) {
+                while (running && (line = reader.readLine()) != null) {
                     handleServerLine(line);
                 }
             } catch (IOException e) {
-                System.out.println("Connection closed: " + e.getMessage());
+                if (running) System.out.println("Connection closed: " + e.getMessage());
+            } finally {
+                running = false;
             }
         });
 
@@ -148,10 +158,13 @@ public class User {
     }
 
     private void handleServerLine(String line) {
+        // Teacher protocol heartbeat
         if (line.equals("PING")) {
             sendRaw("PONG");
             return;
         }
+
+        // Teacher protocol invalid body/header responses
         if (line.equals("PARSE_ERROR")) {
             System.out.println("Server: PARSE_ERROR");
             return;
@@ -172,19 +185,33 @@ public class User {
         }
 
         switch (header) {
-            case "BROADCAST" -> handleBroadcast(body);
-            case "PRIVATE" -> handlePrivate(body);
-            case "PRIVATE_RESP" -> handlePrivateResp(body);
-            case "USERS" -> handleUsers(body);
-            case "HI" -> {}
+            case "HI" -> handleHi(body);
+
             case "LOGON_RESP" -> handleLogonResp(body);
-            case "BROADCAST_RESP" -> {}
+            case "BYE_RESP" -> handleByeResp(body);
+
+            case "BROADCAST" -> handleBroadcast(body);
+            case "BROADCAST_RESP" -> handleStatusOnlyResp("BROADCAST", body);
+
             case "JOINED" -> handleJoined(body);
             case "LEFT" -> handleLeft(body);
+
+            case "HANGUP" -> handleHangup(body);
+            case "PONG_ERROR" -> handlePongError(body);
+
+            case "PRIVATE" -> handlePrivate(body);
+            case "PRIVATE_RESP" -> handlePrivateResp(body);
+
+            // Preferred
+            case "USERS_RESP" -> handleUsersResp(body);
+            // Legacy fallback
+            case "USERS" -> handleUsersLegacy(body);
+
             case "GAME_START_RESP" -> handleGameStartResp(body);
             case "GAME_STARTED" -> handleGameStarted(body);
             case "GAME_GUESS_RESP" -> handleGameGuessResp(body);
             case "GAME_UPDATE" -> handleGameUpdate(body);
+
             case "FILE_OFFER_RESP" -> handleFileOfferResp(body);
             case "FILE_OFFERED" -> handleFileOffered(body);
             case "FILE_ACCEPT_RESP" -> handleFileAcceptResp(body);
@@ -199,16 +226,14 @@ public class User {
         }
     }
 
+    // ---------------- teacher protocol handlers ----------------
 
-    private void handleBroadcast(String body) {
+    private void handleHi(String body) {
         JsonNode n = readJson(body);
-        if (n == null) {
-            System.out.println("Server: BROADCAST " + body);
-            return;
+        if (n != null) {
+            String version = n.path("version").asText("");
+            if (!version.isBlank()) System.out.println("Connected. Server version: " + version);
         }
-        String user = n.path("username").asText("");
-        String msg = n.path("message").asText("");
-        System.out.println(user + ": " + msg);
     }
 
     private void handleLogonResp(String body) {
@@ -224,6 +249,51 @@ public class User {
         }
     }
 
+    private void handleByeResp(String body) {
+        JsonNode n = readJson(body);
+        String status = n == null ? "" : n.path("status").asText("");
+        if ("OK".equals(status) || body == null || body.isBlank()) {
+            System.out.println("Server acknowledged BYE.");
+        } else {
+            System.out.println("Server: BYE_RESP " + body);
+        }
+    }
+
+    private void handleHangup(String body) {
+        JsonNode n = readJson(body);
+        int reason = (n == null) ? -1 : n.path("reason").asInt(-1);
+        System.out.println("Server hangup. reason=" + reason + " (connection will close)");
+        safeClose();
+    }
+
+    private void handlePongError(String body) {
+        JsonNode n = readJson(body);
+        int code = (n == null) ? -1 : n.path("code").asInt(-1);
+        System.out.println("Server: PONG_ERROR code=" + code);
+    }
+
+    private void handleStatusOnlyResp(String kind, String body) {
+        JsonNode n = readJson(body);
+        if (n == null) return;
+
+        String status = n.path("status").asText("");
+        if ("OK".equals(status)) return;
+
+        int code = n.path("code").asInt(-1);
+        System.out.println(kind + " failed (code " + code + ")");
+    }
+
+    private void handleBroadcast(String body) {
+        JsonNode n = readJson(body);
+        if (n == null) {
+            System.out.println("Server: BROADCAST " + body);
+            return;
+        }
+        String user = n.path("username").asText("");
+        String msg = n.path("message").asText("");
+        System.out.println(user + ": " + msg);
+    }
+
     private void handleJoined(String body) {
         JsonNode n = readJson(body);
         if (n == null) return;
@@ -236,6 +306,7 @@ public class User {
         System.out.println("[INFO] " + n.path("username").asText("") + " left.");
     }
 
+    // ---------------- extensions ----------------
 
     private void handlePrivate(String body) {
         JsonNode n = readJson(body);
@@ -258,11 +329,41 @@ public class User {
         if ("OK".equals(status)) {
             System.out.println("[PrivateMessage] delivered.");
         } else {
-            System.out.println("[PrivateMessage] failed, client does not exist");
+            int code = n.path("code").asInt(-1);
+            System.out.println("[PrivateMessage] failed (code " + code + ").");
         }
     }
 
-    private void handleUsers(String body) {
+    private void handleUsersResp(String body) {
+        JsonNode n = readJson(body);
+        if (n == null) {
+            System.out.println("Server: USERS_RESP " + body);
+            return;
+        }
+
+        String status = n.path("status").asText("");
+        if (!"OK".equals(status)) {
+            int code = n.path("code").asInt(-1);
+            System.out.println("USERS failed (code " + code + ").");
+            return;
+        }
+
+        JsonNode arr = n.path("users");
+        if (!arr.isArray() || arr.size() == 0) {
+            System.out.println("Connected users: (none)");
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(arr.get(i).asText(""));
+        }
+        System.out.println("Connected users: " + sb);
+    }
+
+    // Legacy format: USERS {"users":"ilia,mahta"}
+    private void handleUsersLegacy(String body) {
         JsonNode n = readJson(body);
         if (n == null) {
             System.out.println("Server: USERS " + body);
@@ -272,6 +373,8 @@ public class User {
         if (users.isBlank()) System.out.println("Connected users: (none)");
         else System.out.println("Connected users: " + users);
     }
+
+    // ---------------- game ----------------
 
     private void handleGameStartResp(String body) {
         JsonNode n = readJson(body);
@@ -328,8 +431,7 @@ public class User {
             case "RETRY" -> System.out.println("[GAME] Both chose the same side. Please guess again.");
             case "ROUND" -> {
                 String coin = node.path("coin").asText("");
-                String pointTo = node.path("pointTo").isMissingNode() || node.path("pointTo").isNull()
-                        ? null : node.path("pointTo").asText();
+                String pointTo = node.hasNonNull("pointTo") ? node.path("pointTo").asText() : null;
                 int scoreA = node.path("scoreA").asInt(0);
                 int scoreB = node.path("scoreB").asInt(0);
 
@@ -352,6 +454,7 @@ public class User {
         }
     }
 
+    // ---------------- file transfer ----------------
 
     private void handleFileOfferResp(String body) {
         JsonNode n = readJson(body);
@@ -367,20 +470,10 @@ public class User {
         }
 
         String transferId = n.path("transferId").asText("");
+        OutgoingOffer pending = pendingOutgoingOffer;
+        pendingOutgoingOffer = null;
 
-        OutgoingOffer pending = null;
-        String pendingKey = null;
-        for (var entry : outgoingOffers.entrySet()) {
-            if (entry.getKey().startsWith("__PENDING__")) {
-                pending = entry.getValue();
-                pendingKey = entry.getKey();
-                break;
-            }
-        }
-        if (pendingKey != null) outgoingOffers.remove(pendingKey);
-        if (pending != null) {
-            outgoingOffers.put(transferId, pending);
-        }
+        if (pending != null) outgoingOffers.put(transferId, pending);
 
         System.out.println("[FILE] Offer registered. transferId=" + transferId);
     }
@@ -402,7 +495,7 @@ public class User {
 
         System.out.println("[FILE] Incoming offer from " + from + ": " + filename + " (" + size + " bytes)");
         System.out.println("[FILE] transferId=" + id);
-        System.out.println("[FILE] Use: /acceptfile " + id + " <savePath>  OR  /rejectfile " + id);
+        System.out.println("[FILE] Use: /acceptfile " + id + " <savePath>  OR  /rejectfile " + id + " [reason]");
     }
 
     private void handleFileAcceptResp(String body) {
@@ -505,7 +598,7 @@ public class User {
                     sent += r;
                 }
                 out.flush();
-                System.out.println("[FILE] Upload finished (" + sent + " bytes). Waiting for server result...");
+                System.out.println("[FILE] Upload finished (" + sent + " bytes).");
 
             } catch (Exception e) {
                 System.out.println("[FILE] Upload error: " + e.getMessage());
@@ -521,10 +614,9 @@ public class User {
             System.out.println("[FILE] Download starting: " + offer.filename + " -> " + savePath);
 
             try {
-                Files.createDirectories(savePath.toAbsolutePath().getParent() == null
-                        ? Path.of(".") : savePath.toAbsolutePath().getParent());
-            } catch (Exception ignored) {
-            }
+                Path parent = savePath.toAbsolutePath().getParent();
+                if (parent != null) Files.createDirectories(parent);
+            } catch (Exception ignored) {}
 
             MessageDigest md;
             try {
@@ -538,7 +630,6 @@ public class User {
                  InputStream in = fs.getInputStream();
                  OutputStream fileOut = Files.newOutputStream(savePath, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
 
-                // hello line
                 OutputStream out = fs.getOutputStream();
                 String hello = "FILE_SOCKET_HELLO {\"transferId\":\"" + escape(transferId) + "\",\"token\":\"" + escape(token) + "\"}\n";
                 out.write(hello.getBytes(StandardCharsets.UTF_8));
@@ -559,30 +650,21 @@ public class User {
 
                 if (remaining != 0) {
                     System.out.println("[FILE] Download ended early. Missing " + remaining + " bytes.");
-                    try {
-                        Files.deleteIfExists(savePath);
-                    } catch (Exception ignored) {
-                    }
+                    Files.deleteIfExists(savePath);
                     return;
                 }
 
                 String got = HexFormat.of().formatHex(md.digest());
                 if (!got.equalsIgnoreCase(offer.sha256)) {
                     System.out.println("[FILE] CHECKSUM MISMATCH! expected=" + offer.sha256 + " got=" + got);
-                    try {
-                        Files.deleteIfExists(savePath);
-                    } catch (Exception ignored) {
-                    }
+                    Files.deleteIfExists(savePath);
                 } else {
                     System.out.println("[FILE] Download complete and checksum OK.");
                 }
 
             } catch (Exception e) {
                 System.out.println("[FILE] Download error: " + e.getMessage());
-                try {
-                    Files.deleteIfExists(savePath);
-                } catch (Exception ignored) {
-                }
+                try { Files.deleteIfExists(savePath); } catch (Exception ignored) {}
             }
         });
         t.setDaemon(true);
@@ -590,13 +672,19 @@ public class User {
     }
 
     private void handleFileDone(String body) {
-        System.out.println("[FILE] DONE " + body);
+        JsonNode n = readJson(body);
+        String id = (n == null) ? "" : n.path("transferId").asText("");
+        System.out.println("[FILE] DONE transferId=" + id);
     }
 
     private void handleFileFailed(String body) {
-        System.out.println("[FILE] FAILED " + body);
+        JsonNode n = readJson(body);
+        String id = (n == null) ? "" : n.path("transferId").asText("");
+        String reason = (n == null) ? "" : n.path("reason").asText("");
+        System.out.println("[FILE] FAILED transferId=" + id + " reason=" + reason);
     }
 
+    // ---------------- utils ----------------
 
     private JsonNode readJson(String body) {
         if (body == null || body.isBlank()) return null;
@@ -608,9 +696,8 @@ public class User {
     }
 
     private String escape(String message) {
-        return message
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"");
+        if (message == null) return "";
+        return message.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private String sha256Hex(Path path) throws Exception {
@@ -618,20 +705,20 @@ public class User {
         try (InputStream in = Files.newInputStream(path)) {
             byte[] buf = new byte[8192];
             int r;
-            while ((r = in.read(buf)) != -1) {
-                md.update(buf, 0, r);
-            }
+            while ((r = in.read(buf)) != -1) md.update(buf, 0, r);
         }
         return HexFormat.of().formatHex(md.digest());
     }
 
-    public void close() throws IOException {
-        socket.close();
+    private void safeClose() {
+        running = false;
+        try { socket.close(); } catch (Exception ignored) {}
     }
 
-    private record IncomingOffer(String from, String filename, long size, String sha256) {
+    public void close() {
+        safeClose();
     }
 
-    private record OutgoingOffer(String to, Path path, String filename, long size, String sha256) {
-    }
+    private record IncomingOffer(String from, String filename, long size, String sha256) {}
+    private record OutgoingOffer(String to, Path path, String filename, long size, String sha256) {}
 }

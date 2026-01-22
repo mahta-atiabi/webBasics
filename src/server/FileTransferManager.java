@@ -32,15 +32,31 @@ public class FileTransferManager {
             this.uploadToken = uploadToken;
             this.downloadToken = downloadToken;
         }
+
+        public boolean isReceiver(String username) {
+            return username != null && username.equals(to);
+        }
+
+        public boolean isSender(String username) {
+            return username != null && username.equals(from);
+        }
+
+        public boolean isOffered() {
+            return state == State.OFFERED;
+        }
+
+        public boolean isAcceptedOrTransferring() {
+            return state == State.ACCEPTED || state == State.TRANSFERRING;
+        }
     }
 
     private final Map<String, Transfer> transfers = new ConcurrentHashMap<>();
     private final SecureRandom rnd = new SecureRandom();
 
     public Transfer createOffer(String from, String to, String filename, long size, String sha256) {
-        String id = "t-" + Long.toHexString(rnd.nextLong()) + "-" + Long.toHexString(System.nanoTime());
-        String up = "u-" + Long.toHexString(rnd.nextLong()) + "-" + Long.toHexString(rnd.nextLong());
-        String dn = "d-" + Long.toHexString(rnd.nextLong()) + "-" + Long.toHexString(rnd.nextLong());
+        String id = "t-" + nextIdPart() + "-" + Long.toHexString(System.nanoTime());
+        String up = "u-" + nextIdPart() + "-" + nextIdPart();
+        String dn = "d-" + nextIdPart() + "-" + nextIdPart();
 
         Transfer t = new Transfer(id, from, to, filename, size, sha256, up, dn);
         transfers.put(id, t);
@@ -48,6 +64,19 @@ public class FileTransferManager {
     }
 
     public Transfer get(String id) {
+        if (id == null) return null;
         return transfers.get(id);
+    }
+
+    // ---- helpers ----
+
+    /**
+     * Generate a positive random hex string (no '-' sign).
+     */
+    private String nextIdPart() {
+        long v = rnd.nextLong();
+        // Make it non-negative without overflow edge cases:
+        v = v & Long.MAX_VALUE;
+        return Long.toHexString(v);
     }
 }

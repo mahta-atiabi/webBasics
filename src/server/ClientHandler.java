@@ -5,6 +5,7 @@ import protocol.Json;
 
 import java.io.*;
 import java.net.Socket;
+import java.util.List;
 
 public class ClientHandler {
 
@@ -75,10 +76,10 @@ public class ClientHandler {
 
             case "PONG" -> handlePong();
             case "BYE" -> handleBye();
+
             default -> send("UNKNOWN_COMMAND");
         }
     }
-
 
     private void handleLogon(String body) {
         if (loggedIn) {
@@ -117,7 +118,6 @@ public class ClientHandler {
         sendMessage("LOGON_RESP", LogonResp.ok());
     }
 
-
     private void handleBroadcastReq(String body) {
         if (!loggedIn) {
             sendMessage("BROADCAST_RESP", BroadcastResp.error(6000));
@@ -146,16 +146,19 @@ public class ClientHandler {
         sendMessage("BROADCAST_RESP", BroadcastResp.ok());
     }
 
-
     private void handleUsersReq() {
-        String users = server.getUserList();
-        sendMessage("USERS", new Users(users));
-    }
+        if (!loggedIn) {
+            sendMessage("USERS_RESP", UsersResp.error(6000));
+            return;
+        }
 
+        List<String> users = server.getUsernames();
+        sendMessage("USERS_RESP", UsersResp.ok(users));
+    }
 
     private void handlePrivateReq(String body) {
         if (!loggedIn || username == null) {
-            sendMessage("PRIVATE_RESP", PrivateResp.error(6100));
+            sendMessage("PRIVATE_RESP", PrivateResp.error(6000));
             return;
         }
 
@@ -186,7 +189,6 @@ public class ClientHandler {
         receiver.sendMessage("PRIVATE", new PrivateMsg(username, req.message()));
         sendMessage("PRIVATE_RESP", PrivateResp.ok());
     }
-
 
     private void handleGameStart(String body) {
         if (!loggedIn) {
@@ -283,7 +285,6 @@ public class ClientHandler {
         }
     }
 
-
     private void handleFileOfferReq(String body) {
         if (!loggedIn || username == null) {
             sendMessage("FILE_OFFER_RESP", FileOfferResp.error(6000));
@@ -333,6 +334,7 @@ public class ClientHandler {
         if (t.state != FileTransferManager.State.OFFERED) { sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9005)); return; }
 
         t.state = FileTransferManager.State.ACCEPTED;
+
         sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.ok());
 
         ClientHandler sender = server.getClient(t.from);
@@ -368,12 +370,12 @@ public class ClientHandler {
         t.state = FileTransferManager.State.REJECTED;
 
         sendMessage("FILE_REJECT_RESP", FileRejectResp.ok());
+
         ClientHandler sender = server.getClient(t.from);
         if (sender != null) {
             sender.sendMessage("FILE_REJECTED", new FileRejected(t.id, username, req.reason()));
         }
     }
-
 
     private void handlePong() {
         if (!expectingPong) {
@@ -420,7 +422,6 @@ public class ClientHandler {
         }
     }
 
-
     public void send(String line) {
         writer.println(line);
         writer.flush();
@@ -448,9 +449,7 @@ public class ClientHandler {
         }
     }
 
-
     private record Hi(String version) {}
-
     private record Logon(String username) {}
 
     private record LogonResp(String status, Integer code) {
@@ -459,16 +458,17 @@ public class ClientHandler {
     }
 
     private record BroadcastReq(String message) {}
-
     private record BroadcastResp(String status, Integer code) {
         static BroadcastResp ok() { return new BroadcastResp("OK", null); }
         static BroadcastResp error(int code) { return new BroadcastResp("ERROR", code); }
     }
 
-    private record Users(String users) {}
+    private record UsersResp(String status, List<String> users, Integer code) {
+        static UsersResp ok(List<String> users) { return new UsersResp("OK", users, null); }
+        static UsersResp error(int code) { return new UsersResp("ERROR", null, code); }
+    }
 
     private record PrivateReq(String to, String message) {}
-
     private record PrivateMsg(String from, String message) {}
 
     private record PrivateResp(String status, Integer code) {
@@ -477,16 +477,13 @@ public class ClientHandler {
     }
 
     private record GameStartReq(String opponent) {}
-
     private record GameStartResp(String status, Integer code, String message) {
         static GameStartResp ok() { return new GameStartResp("OK", null, null); }
         static GameStartResp error(int code, String msg) { return new GameStartResp("ERROR", code, msg); }
     }
 
     private record GameStarted(String opponent) {}
-
     private record GameGuessReq(String choice) {}
-
     private record GameGuessResp(String status, Integer code, String message) {
         static GameGuessResp ok() { return new GameGuessResp("OK", null, null); }
         static GameGuessResp error(Integer code, String msg) { return new GameGuessResp("ERROR", code, msg); }

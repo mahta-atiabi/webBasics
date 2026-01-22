@@ -49,7 +49,7 @@ public class FileServer {
         try {
             InputStream in = s.getInputStream();
 
-
+            // First message must be: FILE_SOCKET_HELLO {...}
             String helloLine = readLine(in);
             if (helloLine == null || !helloLine.startsWith("FILE_SOCKET_HELLO")) {
                 safeClose(s);
@@ -57,7 +57,10 @@ public class FileServer {
             }
 
             int idx = helloLine.indexOf(' ');
-            if (idx == -1) { safeClose(s); return; }
+            if (idx == -1) {
+                safeClose(s);
+                return;
+            }
             String json = helloLine.substring(idx + 1).trim();
 
             JsonNode n;
@@ -71,16 +74,37 @@ public class FileServer {
             String transferId = n.path("transferId").asText("");
             String token = n.path("token").asText("");
 
+            if (transferId.isBlank() || token.isBlank()) {
+                safeClose(s);
+                return;
+            }
+
             FileTransferManager.Transfer t = transfers.get(transferId);
-            if (t == null) { safeClose(s); return; }
-            if (t.state != FileTransferManager.State.ACCEPTED && t.state != FileTransferManager.State.TRANSFERRING) {
+            if (t == null) {
+                safeClose(s);
+                return;
+            }
+
+            // Defensive: tokens must exist
+            if (t.uploadToken == null || t.downloadToken == null ||
+                    t.uploadToken.isBlank() || t.downloadToken.isBlank()) {
+                safeClose(s);
+                return;
+            }
+
+            // Only allow if accepted or already transferring
+            if (t.state != FileTransferManager.State.ACCEPTED &&
+                    t.state != FileTransferManager.State.TRANSFERRING) {
                 safeClose(s);
                 return;
             }
 
             boolean isUpload = token.equals(t.uploadToken);
             boolean isDownload = token.equals(t.downloadToken);
-            if (!isUpload && !isDownload) { safeClose(s); return; }
+            if (!isUpload && !isDownload) {
+                safeClose(s);
+                return;
+            }
 
             if (isUpload) {
                 uploadSockets.put(transferId, s);
@@ -95,7 +119,11 @@ public class FileServer {
         }
     }
 
-    private void maybeStartPipe(String transferId) {
+    /**
+     * Synchronised to avoid a race where both sockets arrive at nearly the same time and
+     * two piping threads could be started.
+     */
+    private synchronized void maybeStartPipe(String transferId) {
         Socket up = uploadSockets.get(transferId);
         Socket down = downloadSockets.get(transferId);
         if (up == null || down == null) return;
@@ -110,7 +138,11 @@ public class FileServer {
 
     private void pipeTransfer(String transferId, Socket up, Socket down) {
         FileTransferManager.Transfer meta = transfers.get(transferId);
-        if (meta == null) { safeClose(up); safeClose(down); return; }
+        if (meta == null) {
+            safeClose(up);
+            safeClose(down);
+            return;
+        }
 
         meta.state = FileTransferManager.State.TRANSFERRING;
 
@@ -161,7 +193,7 @@ public class FileServer {
     private void notifyDone(FileTransferManager.Transfer t) {
         ClientHandler from = chatServer.getClient(t.from);
         ClientHandler to = chatServer.getClient(t.to);
-        String body = "{\"transferId\":\"" + t.id + "\"}";
+        String body = "{\"transferId\":\"" + escapeJson(t.id) + "\"}";
         if (from != null) from.send("FILE_DONE " + body);
         if (to != null) to.send("FILE_DONE " + body);
     }
@@ -169,7 +201,7 @@ public class FileServer {
     private void notifyFailed(FileTransferManager.Transfer t, String reason) {
         ClientHandler from = chatServer.getClient(t.from);
         ClientHandler to = chatServer.getClient(t.to);
-        String body = "{\"transferId\":\"" + t.id + "\",\"reason\":\"" + reason + "\"}";
+        String body = "{\"transferId\":\"" + escapeJson(t.id) + "\",\"reason\":\"" + escapeJson(reason) + "\"}";
         if (from != null) from.send("FILE_FAILED " + body);
         if (to != null) to.send("FILE_FAILED " + body);
     }
@@ -181,6 +213,8 @@ public class FileServer {
             if (b == -1) break;
             if (b == '\n') break;
             if (b != '\r') bos.write(b);
+
+            // prevent abusive huge "hello" lines
             if (bos.size() > 10_000) return null;
         }
         if (bos.size() == 0) return null;
@@ -189,5 +223,10 @@ public class FileServer {
 
     private static void safeClose(Socket s) {
         try { s.close(); } catch (Exception ignored) {}
+    }
+
+    private static String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

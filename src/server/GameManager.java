@@ -25,16 +25,17 @@ public class GameManager {
 
     public synchronized GameResult submitGuess(String user, String choice) {
         if (game == null) {
-            return GameResult.error(6210, "No game running");
+            return GameResult.error(6212, "No game running");
         }
 
         if (!game.isPlayer(user)) {
-            return GameResult.error(6210, "Not in game");
+            return GameResult.error(6213, "Not in game");
         }
 
         if (!"HEADS".equals(choice) && !"TAILS".equals(choice)) {
-            return GameResult.error(6211, "Invalid choice (use HEADS or TAILS)");
+            return GameResult.error(6214, "Invalid choice (use HEADS or TAILS)");
         }
+
 
         game.setGuess(user, choice);
 

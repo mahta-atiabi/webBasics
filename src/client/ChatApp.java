@@ -99,9 +99,8 @@ public class ChatApp {
         System.out.println("  /acceptfile <id> <savePath>   : accept incoming file");
         System.out.println("  /rejectfile <id> [reason]     : reject incoming file");
         System.out.println("  /game <user>                  : start heads or tails game");
-        System.out.println("  /guess <heads/tails>          : make heads or tails guess");
+        System.out.println("  /guess <HEADS|TAILS|h|t>      : make heads or tails guess");
         System.out.println("  /bye                          : logout and exit");
         System.out.println("**************************************************************************");
-
     }
 }
