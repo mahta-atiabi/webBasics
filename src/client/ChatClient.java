@@ -12,7 +12,7 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class User {
+public class ChatClient {
 
     private static final String SERVER_HOST = "127.0.0.1";
     private static final int SERVER_PORT = 1337;
@@ -30,7 +30,7 @@ public class User {
     // Track the most recent offered file waiting for transferId
     private volatile OutgoingOffer pendingOutgoingOffer = null;
 
-    public User(String username) throws IOException {
+    public ChatClient(String username) throws IOException {
         this.socket = new Socket(SERVER_HOST, SERVER_PORT);
 
         this.reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));

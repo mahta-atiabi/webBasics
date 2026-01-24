@@ -37,6 +37,8 @@ public class FileTransferManager {
             return username != null && username.equals(to);
         }
 
+
+
         public boolean isSender(String username) {
             return username != null && username.equals(from);
         }

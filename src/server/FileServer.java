@@ -93,11 +93,11 @@ public class FileServer {
             }
 
             // Only allow if accepted or already transferring
-            if (t.state != FileTransferManager.State.ACCEPTED &&
-                    t.state != FileTransferManager.State.TRANSFERRING) {
+            if (!t.isAcceptedOrTransferring()) {
                 safeClose(s);
                 return;
             }
+
 
             boolean isUpload = token.equals(t.uploadToken);
             boolean isDownload = token.equals(t.downloadToken);

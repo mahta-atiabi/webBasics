@@ -322,21 +322,42 @@ public class ClientHandler {
             sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(6000));
             return;
         }
-        if (body == null || body.isBlank()) { send("PARSE_ERROR"); return; }
+        if (body == null || body.isBlank()) {
+            send("PARSE_ERROR");
+            return;
+        }
 
         final FileAcceptReq req;
-        try { req = Json.MAPPER.readValue(body, FileAcceptReq.class); }
-        catch (JsonProcessingException e) { send("PARSE_ERROR"); return; }
+        try {
+            req = Json.MAPPER.readValue(body, FileAcceptReq.class);
+        } catch (JsonProcessingException e) {
+            send("PARSE_ERROR");
+            return;
+        }
 
         var t = server.fileTransfers().get(req.transferId());
-        if (t == null) { sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9003)); return; }
-        if (!username.equals(t.to)) { sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9004)); return; }
-        if (t.state != FileTransferManager.State.OFFERED) { sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9005)); return; }
+        if (t == null) {
+            sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9003));
+            return;
+        }
+
+        // ✅ Use helper method instead of: !username.equals(t.to)
+        if (!t.isReceiver(username)) {
+            sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9004));
+            return;
+        }
+
+        // ✅ Use helper method instead of: t.state != OFFERED
+        if (!t.isOffered()) {
+            sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9005));
+            return;
+        }
 
         t.state = FileTransferManager.State.ACCEPTED;
 
         sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.ok());
 
+        // ✅ Use helper method instead of referencing t.from directly for checks (optional)
         ClientHandler sender = server.getClient(t.from);
         if (sender != null) {
             sender.sendMessage("FILE_ACCEPTED", new FileAccepted(t.id, username));
@@ -346,26 +367,50 @@ public class ClientHandler {
         String host = "127.0.0.1";
 
         if (sender != null) {
-            sender.sendMessage("FILE_TRANSFER_READY", new FileTransferReady(t.id, host, filePort, t.uploadToken, "UPLOAD"));
+            sender.sendMessage("FILE_TRANSFER_READY",
+                    new FileTransferReady(t.id, host, filePort, t.uploadToken, "UPLOAD"));
         }
-        sendMessage("FILE_TRANSFER_READY", new FileTransferReady(t.id, host, filePort, t.downloadToken, "DOWNLOAD"));
+
+        sendMessage("FILE_TRANSFER_READY",
+                new FileTransferReady(t.id, host, filePort, t.downloadToken, "DOWNLOAD"));
     }
+
 
     private void handleFileRejectReq(String body) {
         if (!loggedIn || username == null) {
             sendMessage("FILE_REJECT_RESP", FileRejectResp.error(6000));
             return;
         }
-        if (body == null || body.isBlank()) { send("PARSE_ERROR"); return; }
+        if (body == null || body.isBlank()) {
+            send("PARSE_ERROR");
+            return;
+        }
 
         final FileRejectReq req;
-        try { req = Json.MAPPER.readValue(body, FileRejectReq.class); }
-        catch (JsonProcessingException e) { send("PARSE_ERROR"); return; }
+        try {
+            req = Json.MAPPER.readValue(body, FileRejectReq.class);
+        } catch (JsonProcessingException e) {
+            send("PARSE_ERROR");
+            return;
+        }
 
         var t = server.fileTransfers().get(req.transferId());
-        if (t == null) { sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9003)); return; }
-        if (!username.equals(t.to)) { sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9004)); return; }
-        if (t.state != FileTransferManager.State.OFFERED) { sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9005)); return; }
+        if (t == null) {
+            sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9003));
+            return;
+        }
+
+        // ✅ helper method
+        if (!t.isReceiver(username)) {
+            sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9004));
+            return;
+        }
+
+        // ✅ helper method
+        if (!t.isOffered()) {
+            sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9005));
+            return;
+        }
 
         t.state = FileTransferManager.State.REJECTED;
 
@@ -376,6 +421,7 @@ public class ClientHandler {
             sender.sendMessage("FILE_REJECTED", new FileRejected(t.id, username, req.reason()));
         }
     }
+
 
     private void handlePong() {
         if (!expectingPong) {

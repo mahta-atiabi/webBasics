@@ -10,7 +10,7 @@ public class ChatApp {
             System.out.print("Hello and welcome to my chatbot, please provide an username: ");
             String username = scanner.nextLine().trim();
 
-            User user = new User(username);
+            ChatClient chatClient = new ChatClient(username);
 
             printHelp();
 
@@ -22,7 +22,7 @@ public class ChatApp {
                     printHelp();
 
                 } else if (input.equalsIgnoreCase("list") || input.equalsIgnoreCase("/list")) {
-                    user.requestUserList();
+                    chatClient.requestUserList();
 
                 } else if (input.startsWith("/msg ")) {
                     String[] parts = input.split(" ", 3);
@@ -30,7 +30,7 @@ public class ChatApp {
                         System.out.println("Usage: /msg <username> <message>");
                         continue;
                     }
-                    user.sendPrivate(parts[1], parts[2]);
+                    chatClient.sendPrivate(parts[1], parts[2]);
 
                 } else if (input.startsWith("/sendfile ")) {
                     String[] parts = input.split(" ", 3);
@@ -38,7 +38,7 @@ public class ChatApp {
                         System.out.println("Usage: /sendfile <username> <path>");
                         continue;
                     }
-                    user.offerFile(parts[1], parts[2]);
+                    chatClient.offerFile(parts[1], parts[2]);
 
                 } else if (input.startsWith("/acceptfile ")) {
                     String[] parts = input.split(" ", 3);
@@ -46,7 +46,7 @@ public class ChatApp {
                         System.out.println("Usage: /acceptfile <transferId> <savePath>");
                         continue;
                     }
-                    user.acceptFile(parts[1], parts[2]);
+                    chatClient.acceptFile(parts[1], parts[2]);
 
                 } else if (input.startsWith("/rejectfile ")) {
                     String[] parts = input.split(" ", 3);
@@ -55,7 +55,7 @@ public class ChatApp {
                         continue;
                     }
                     String reason = parts.length == 3 ? parts[2] : "";
-                    user.rejectFile(parts[1], reason);
+                    chatClient.rejectFile(parts[1], reason);
 
                 } else if (input.startsWith("game ") || input.startsWith("/game ")) {
                     String opponent = input.replaceFirst("^/?game\\s+", "").trim();
@@ -63,7 +63,7 @@ public class ChatApp {
                         System.out.println("Usage: game <username>");
                         continue;
                     }
-                    user.startGame(opponent);
+                    chatClient.startGame(opponent);
 
                 } else if (input.startsWith("guess ") || input.startsWith("/guess ")) {
                     String choice = input.replaceFirst("^/?guess\\s+", "").trim();
@@ -71,15 +71,15 @@ public class ChatApp {
                         System.out.println("Usage: guess <HEADS|TAILS|h|t>");
                         continue;
                     }
-                    user.sendGameGuess(choice);
+                    chatClient.sendGameGuess(choice);
 
                 } else if (input.equalsIgnoreCase("bye") || input.equalsIgnoreCase("/bye")) {
-                    user.logout();
-                    user.close();
+                    chatClient.logout();
+                    chatClient.close();
                     break;
 
                 } else {
-                    user.sendMessage(input);
+                    chatClient.sendMessage(input);
                 }
             }
 
