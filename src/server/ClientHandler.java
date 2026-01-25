@@ -341,13 +341,11 @@ public class ClientHandler {
             return;
         }
 
-        // ✅ Use helper method instead of: !username.equals(t.to)
         if (!t.isReceiver(username)) {
             sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9004));
             return;
         }
 
-        // ✅ Use helper method instead of: t.state != OFFERED
         if (!t.isOffered()) {
             sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.error(9005));
             return;
@@ -357,7 +355,6 @@ public class ClientHandler {
 
         sendMessage("FILE_ACCEPT_RESP", FileAcceptResp.ok());
 
-        // ✅ Use helper method instead of referencing t.from directly for checks (optional)
         ClientHandler sender = server.getClient(t.from);
         if (sender != null) {
             sender.sendMessage("FILE_ACCEPTED", new FileAccepted(t.id, username));
@@ -400,13 +397,11 @@ public class ClientHandler {
             return;
         }
 
-        // ✅ helper method
         if (!t.isReceiver(username)) {
             sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9004));
             return;
         }
 
-        // ✅ helper method
         if (!t.isOffered()) {
             sendMessage("FILE_REJECT_RESP", FileRejectResp.error(9005));
             return;

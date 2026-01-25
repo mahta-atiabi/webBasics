@@ -39,9 +39,6 @@ public class FileTransferManager {
 
 
 
-        public boolean isSender(String username) {
-            return username != null && username.equals(from);
-        }
 
         public boolean isOffered() {
             return state == State.OFFERED;
@@ -70,14 +67,9 @@ public class FileTransferManager {
         return transfers.get(id);
     }
 
-    // ---- helpers ----
 
-    /**
-     * Generate a positive random hex string (no '-' sign).
-     */
     private String nextIdPart() {
         long v = rnd.nextLong();
-        // Make it non-negative without overflow edge cases:
         v = v & Long.MAX_VALUE;
         return Long.toHexString(v);
     }

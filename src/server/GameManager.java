@@ -108,14 +108,14 @@ public class GameManager {
     }
 
     public static class GameResult {
-        public final String type;      // WAITING, RETRY, ROUND, OVER, ERROR
-        public final Integer code;     // for ERROR
-        public final String message;   // for ERROR / RETRY / messages
-        public final String coin;      // HEADS/TAILS for ROUND
-        public final String pointTo;   // username who got point (ROUND)
-        public final String winner;    // username (OVER)
-        public final Integer scoreA;   // score playerA
-        public final Integer scoreB;   // score playerB
+        public final String type;
+        public final Integer code;
+        public final String message;
+        public final String coin;
+        public final String pointTo;
+        public final String winner;
+        public final Integer scoreA;
+        public final Integer scoreB;
 
         private GameResult(String type, Integer code, String message,
                            String coin, String pointTo, String winner,

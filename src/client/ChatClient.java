@@ -27,7 +27,6 @@ public class ChatClient {
     private final Map<String, OutgoingOffer> outgoingOffers = new ConcurrentHashMap<>();
     private final Map<String, String> acceptedSavePaths = new ConcurrentHashMap<>();
 
-    // Track the most recent offered file waiting for transferId
     private volatile OutgoingOffer pendingOutgoingOffer = null;
 
     public ChatClient(String username) throws IOException {
@@ -36,13 +35,10 @@ public class ChatClient {
         this.reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         this.writer = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
 
-        // Teacher protocol: server sends HI immediately after connect
         readWelcome();
 
-        // Teacher protocol: client logs on with LOGON
         logOn(username);
 
-        // Start listening for incoming messages (PING, LOGON_RESP, etc.)
         startListener();
     }
 
@@ -93,7 +89,6 @@ public class ChatClient {
         return c;
     }
 
-    // ---------------- FILE OFFER / TRANSFER ----------------
 
     public void offerFile(String to, String pathStr) {
         try {
@@ -131,7 +126,6 @@ public class ChatClient {
         sendRaw("FILE_REJECT_REQ {\"transferId\":\"" + escape(transferId) + "\",\"reason\":\"" + escape(reason) + "\"}");
     }
 
-    // ---------------- low-level send/listen ----------------
 
     private void sendRaw(String line) {
         if (!running) return;
@@ -158,13 +152,11 @@ public class ChatClient {
     }
 
     private void handleServerLine(String line) {
-        // Teacher protocol heartbeat
         if (line.equals("PING")) {
             sendRaw("PONG");
             return;
         }
 
-        // Teacher protocol invalid body/header responses
         if (line.equals("PARSE_ERROR")) {
             System.out.println("Server: PARSE_ERROR");
             return;
@@ -202,9 +194,7 @@ public class ChatClient {
             case "PRIVATE" -> handlePrivate(body);
             case "PRIVATE_RESP" -> handlePrivateResp(body);
 
-            // Preferred
             case "USERS_RESP" -> handleUsersResp(body);
-            // Legacy fallback
             case "USERS" -> handleUsersLegacy(body);
 
             case "GAME_START_RESP" -> handleGameStartResp(body);
@@ -226,7 +216,6 @@ public class ChatClient {
         }
     }
 
-    // ---------------- teacher protocol handlers ----------------
 
     private void handleHi(String body) {
         JsonNode n = readJson(body);
@@ -306,7 +295,6 @@ public class ChatClient {
         System.out.println("[INFO] " + n.path("username").asText("") + " left.");
     }
 
-    // ---------------- extensions ----------------
 
     private void handlePrivate(String body) {
         JsonNode n = readJson(body);
@@ -362,7 +350,6 @@ public class ChatClient {
         System.out.println("Connected users: " + sb);
     }
 
-    // Legacy format: USERS {"users":"ilia,mahta"}
     private void handleUsersLegacy(String body) {
         JsonNode n = readJson(body);
         if (n == null) {
@@ -374,7 +361,6 @@ public class ChatClient {
         else System.out.println("Connected users: " + users);
     }
 
-    // ---------------- game ----------------
 
     private void handleGameStartResp(String body) {
         JsonNode n = readJson(body);
@@ -454,7 +440,6 @@ public class ChatClient {
         }
     }
 
-    // ---------------- file transfer ----------------
 
     private void handleFileOfferResp(String body) {
         JsonNode n = readJson(body);
@@ -495,7 +480,7 @@ public class ChatClient {
 
         System.out.println("[FILE] Incoming offer from " + from + ": " + filename + " (" + size + " bytes)");
         System.out.println("[FILE] transferId=" + id);
-        System.out.println("[FILE] Use: /acceptfile " + id + " <savePath>  OR  /rejectfile " + id + " [reason]");
+        System.out.println("[FILE] Use: /acceptfile " + id + " <savePath/your_file_name.file_format>   OR  /rejectfile " + id + " [reason]");
     }
 
     private void handleFileAcceptResp(String body) {
@@ -684,7 +669,6 @@ public class ChatClient {
         System.out.println("[FILE] FAILED transferId=" + id + " reason=" + reason);
     }
 
-    // ---------------- utils ----------------
 
     private JsonNode readJson(String body) {
         if (body == null || body.isBlank()) return null;

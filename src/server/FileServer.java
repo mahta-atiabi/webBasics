@@ -49,7 +49,6 @@ public class FileServer {
         try {
             InputStream in = s.getInputStream();
 
-            // First message must be: FILE_SOCKET_HELLO {...}
             String helloLine = readLine(in);
             if (helloLine == null || !helloLine.startsWith("FILE_SOCKET_HELLO")) {
                 safeClose(s);
@@ -85,14 +84,12 @@ public class FileServer {
                 return;
             }
 
-            // Defensive: tokens must exist
             if (t.uploadToken == null || t.downloadToken == null ||
                     t.uploadToken.isBlank() || t.downloadToken.isBlank()) {
                 safeClose(s);
                 return;
             }
 
-            // Only allow if accepted or already transferring
             if (!t.isAcceptedOrTransferring()) {
                 safeClose(s);
                 return;
@@ -119,10 +116,7 @@ public class FileServer {
         }
     }
 
-    /**
-     * Synchronised to avoid a race where both sockets arrive at nearly the same time and
-     * two piping threads could be started.
-     */
+
     private synchronized void maybeStartPipe(String transferId) {
         Socket up = uploadSockets.get(transferId);
         Socket down = downloadSockets.get(transferId);
@@ -214,7 +208,6 @@ public class FileServer {
             if (b == '\n') break;
             if (b != '\r') bos.write(b);
 
-            // prevent abusive huge "hello" lines
             if (bos.size() > 10_000) return null;
         }
         if (bos.size() == 0) return null;
