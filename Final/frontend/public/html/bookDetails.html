@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Book Details - ReadNest</title>
+    <link rel="stylesheet" href="../css/style.css" />
+    <style>
+        #error-message {
+            background-color: #ffdddd;
+            padding: 10px;
+            border: 1px solid #cc0000;
+            border-radius: 5px;
+            font-weight: bold;
+            color: #a70000;
+            margin: 1rem;
+            display: none;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+<header class="book-header">
+    <h1 class="book-title-header" id="bookTitleHeader">Book Title</h1>
+    <a href="../html/index.html" class="home-button">← Back to Home</a>
+</header>
+
+<div id="error-message"></div>
+
+<main>
+    <section class="book-info">
+        <img id="bookCover" src="../covers/default.jpg" alt="Book Cover" class="book-cover" />
+        <div>
+            <p><strong>Genre:</strong> <span id="bookGenre"></span></p>
+            <p><strong>Level:</strong> <span id="bookLevel"></span></p>
+            <p><strong>Description:</strong> <span id="bookDescription"></span></p>
+        </div>
+    </section>
+
+    <section class="author-info">
+        <h2>Author Information</h2>
+        <p><strong>Name:</strong> <span id="authorName"></span></p>
+        <p><strong>Nationality:</strong> <span id="authorNationality"></span></p>
+        <p><strong>Description:</strong></p>
+        <p id="authorDescription"></p>
+    </section>
+
+    <section class="list-section">
+        <h2>Add to Reading List</h2>
+        <select id="listSelect">
+            <option>Select list</option>
+        </select>
+        <button id="addToListButton">Add to List</button>
+    </section>
+</main>
+
+<footer>
+    <p>&copy; 2025 ReadNest — Expand your bookshelf.</p>
+</footer>
+
+
+<script>
+    function showError(message) {
+        const errorDiv = document.getElementById("error-message");
+        errorDiv.textContent = message;
+        errorDiv.style.display = "block";
+        setTimeout(() => {
+            errorDiv.style.display = "none";
+            errorDiv.textContent = "";
+        }, 5000);
+    }
+</script>
+<script src="../js/bookDetails.js"></script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Reading List Details</title>
+    <link rel="stylesheet" href="../css/style.css" />
+    <style>
+        #error-message {
+            background-color: #ffdddd;
+            padding: 10px;
+            border: 1px solid #cc0000;
+            border-radius: 5px;
+            font-weight: bold;
+            color: #a70000;
+            margin: 1rem;
+            display: none;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+<header>
+    <h1 id="listTitle">Reading List</h1>
+    <a href="lists.html" class="home-button">← Back to Lists</a>
+</header>
+
+<div id="error-message"></div>
+
+<main>
+    <section class="rename-list">
+        <input type="text" id="renameInput" placeholder="Enter new name" />
+        <button id="renameButton">Rename List</button>
+    </section>
+
+    <section id="listBooks" class="lists-container">
+        <p id="loadingMessage">Loading list...</p>
+    </section>
+</main>
+
+<footer>
+    <p>&copy; 2025 ReadNest — Built with ❤️</p>
+</footer>
+
+<script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
+
+<script>
+    function showError(message) {
+        const errorDiv = document.getElementById("error-message");
+        errorDiv.textContent = message;
+        errorDiv.style.display = "block";
+        setTimeout(() => {
+            errorDiv.style.display = "none";
+            errorDiv.textContent = "";
+        }, 5000);
+    }
+</script>
+<script src="../js/listDetails.js"></script>
+</body>
+</html>

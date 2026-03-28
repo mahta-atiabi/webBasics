@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ReadNest - Home</title>
+    <link rel="stylesheet" href="../css/style.css" />
+</head>
+
+<body>
+<header>
+    <h1>📖 Welcome to ReadNest</h1>
+    <nav>
+        <a href="lists.html" class="primary-button">📚 My Reading Lists</a>
+    </nav>
+</header>
+
+<main>
+    <section class="recommendation-form">
+        <h2>Get Book Recommendations</h2>
+        <form id="recommendation-form">
+            <label for="genre">Favorite Genre:</label>
+            <select id="genre" name="genre" required>
+                <option value="">-- Choose --</option>
+                <option value="Mystery">Mystery</option>
+                <option value="Romance">Romance</option>
+                <option value="Fantasy">Fantasy</option>
+                <option value="Horror">Horror</option>
+                <option value="Science Fiction">Science Fiction</option>
+                <option value="Psychology">Psychology</option>
+                <option value="Philosophy">Philosophy</option>
+                <option value="Young Adult">Young Adult</option>
+                <option value="Classic">Classic</option>
+            </select>
+
+            <label for="level">Reading Level:</label>
+            <select id="level" name="level" required>
+                <option value="">-- Choose --</option>
+                <option value="Beginner">Beginner</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Advanced">Advanced</option>
+            </select>
+
+            <button id="recommendButton" disabled>Get Recommendations</button>
+        </form>
+    </section>
+
+</main>
+
+<footer>
+    <p>&copy; 2025 ReadNest — Explore, grow, repeat.</p>
+</footer>
+
+<script src="../js/script.js"></script>
+</body>
+</html>

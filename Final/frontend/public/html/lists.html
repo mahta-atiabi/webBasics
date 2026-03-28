@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Reading Lists - ReadNest</title>
+    <link rel="stylesheet" href="../css/style.css" />
+</head>
+
+<body>
+<header>
+    <h1>📚 My Reading Lists</h1>
+    <nav>
+        <a href="../html/index.html" class="home-button">← Back to Home</a>
+    </nav>
+</header>
+
+<main>
+    <section aria-labelledby="lists-section-heading">
+        <h2 id="lists-section-heading">Your Reading Lists</h2>
+
+        <ul id="listContainer" class="list-container">
+        </ul>
+    </section>
+
+    <section aria-labelledby="create-list-heading">
+        <h2 id="create-list-heading">Create a New List</h2>
+        <form id="createListForm">
+            <label for="listName">List Name:</label>
+            <input type="text" id="listName" name="listName" required />
+            <button type="submit">Create List</button>
+        </form>
+    </section>
+</main>
+
+<footer>
+    <p>&copy; 2025 ReadNest — Built with ❤️</p>
+</footer>
+
+<script src="../js/lists.js"></script>
+</body>
+</html>
